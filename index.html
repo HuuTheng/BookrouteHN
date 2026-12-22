@@ -1,0 +1,203 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>BookRouteHN — WebGIS nhà sách tại Hà Nội</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&display=swap">
+  <link rel="stylesheet" href="assets/vendor/leaflet/leaflet.css">
+  <link rel="stylesheet" href="assets/css/variables.css">
+  <link rel="stylesheet" href="assets/css/style.css">
+</head>
+<body>
+  <div class="app-layout">
+    <div id="sidebarBackdrop" class="sidebar-backdrop" aria-hidden="true"></div>
+
+    <aside id="sidebar" class="sidebar" aria-label="Bảng điều khiển BookRouteHN">
+      <header class="sidebar__header">
+        <div class="brand-title">
+          <h1 class="brand-title__name">BookRouteHN</h1>
+          <p class="brand-title__sub">Thống kê &amp; tối ưu lộ trình nhà sách Hà Nội</p>
+        </div>
+        <button id="sidebarCloseBtn" class="sidebar__close-btn" type="button" aria-label="Đóng bảng điều khiển">
+          <span aria-hidden="true">✕</span>
+        </button>
+      </header>
+
+      <div id="bannerRegion" class="sidebar__banners" role="status" aria-live="polite"></div>
+
+      <div class="sidebar__body">
+        <!-- 1. Bộ lọc -->
+        <details class="accordion" open>
+          <summary class="accordion__summary">1. Bộ lọc</summary>
+          <div class="accordion__content">
+            <div class="field">
+              <span class="field__label">Thương hiệu</span>
+              <div id="filterBrands" class="placeholder-note">Đang chờ dữ liệu…</div>
+            </div>
+
+            <div class="field">
+              <label class="field__label" for="filterUnitSelect">Phường/Xã</label>
+              <select id="filterUnitSelect" class="select">
+                <option value="">Tất cả phường/xã</option>
+              </select>
+            </div>
+
+            <div class="field">
+              <label class="field__label" for="searchStoreInput">Tìm theo tên hoặc địa chỉ</label>
+              <input id="searchStoreInput" class="input" type="search" placeholder="Ví dụ: Fahasa, Tràng Tiền…" autocomplete="off">
+            </div>
+
+            <div class="btn-row">
+              <button id="resetFiltersBtn" class="btn btn--block" type="button">Đặt lại bộ lọc</button>
+            </div>
+          </div>
+        </details>
+
+        <!-- 2. Lớp bản đồ -->
+        <details class="accordion">
+          <summary class="accordion__summary">2. Lớp bản đồ</summary>
+          <div class="accordion__content">
+            <div class="field">
+              <span class="field__label">Chế độ Choropleth</span>
+              <div class="segmented" role="group" aria-label="Chế độ bản đồ chuyên đề">
+                <button id="choroModeCountBtn" class="segmented__btn segmented__btn--active" type="button" data-mode="count">Số lượng</button>
+                <button id="choroModeDensityBtn" class="segmented__btn" type="button" data-mode="density">Mật độ (/km²)</button>
+              </div>
+            </div>
+
+            <div class="field">
+              <label class="layer-toggle" for="toggleChoropleth">
+                <input id="toggleChoropleth" type="checkbox" checked>
+                <span>Ranh giới &amp; Choropleth</span>
+              </label>
+              <label class="layer-toggle" for="toggleMarkers">
+                <input id="toggleMarkers" type="checkbox" checked>
+                <span>Điểm nhà sách</span>
+              </label>
+              <label class="layer-toggle" for="toggleHeatmap">
+                <input id="toggleHeatmap" type="checkbox">
+                <span>Bản đồ nhiệt (Heatmap)</span>
+              </label>
+
+              <div id="heatmapControls" class="heatmap-controls is-hidden">
+                <div class="field">
+                  <label for="heatmapRadius">Bán kính: <strong id="heatmapRadiusVal">25</strong></label>
+                  <input id="heatmapRadius" type="range" min="10" max="50" value="25">
+                </div>
+                <div class="field">
+                  <label for="heatmapBlur">Độ mờ: <strong id="heatmapBlurVal">15</strong></label>
+                  <input id="heatmapBlur" type="range" min="5" max="35" value="15">
+                </div>
+              </div>
+            </div>
+          </div>
+        </details>
+
+        <!-- 3. Tìm đường -->
+        <details class="accordion">
+          <summary class="accordion__summary">3. Tìm đường (xe máy)</summary>
+          <div class="accordion__content">
+            <div class="route-point">
+              <label class="field__label" for="startSelect">Điểm bắt đầu</label>
+              <div class="route-point__controls">
+                <select id="startSelect" class="select">
+                  <option value="">Chưa chọn</option>
+                </select>
+                <button id="pickStartBtn" class="btn" type="button" aria-label="Chọn điểm bắt đầu trên bản đồ" title="Chọn trên bản đồ">📍</button>
+                <button id="clearStartBtn" class="btn" type="button" aria-label="Xóa điểm bắt đầu" title="Xóa">×</button>
+              </div>
+            </div>
+
+            <div class="route-point">
+              <label class="field__label" for="endSelect">Điểm kết thúc</label>
+              <div class="route-point__controls">
+                <select id="endSelect" class="select">
+                  <option value="">Chưa chọn</option>
+                </select>
+                <button id="pickEndBtn" class="btn" type="button" aria-label="Chọn điểm kết thúc trên bản đồ" title="Chọn trên bản đồ">📍</button>
+                <button id="clearEndBtn" class="btn" type="button" aria-label="Xóa điểm kết thúc" title="Xóa">×</button>
+              </div>
+            </div>
+
+            <div class="field btn-row">
+              <button id="swapStartEndBtn" class="btn" type="button">⇅ Đổi chỗ</button>
+              <label class="layer-toggle" for="roundTripCheckbox">
+                <input id="roundTripCheckbox" type="checkbox">
+                <span>Khép kín (quay về đầu)</span>
+              </label>
+            </div>
+
+            <div class="field">
+              <span class="field__label">Chế độ điểm đi qua</span>
+              <div class="mode-group">
+                <label class="mode-option" for="routeModeSingle">
+                  <input id="routeModeSingle" type="radio" name="routeMode" value="single">
+                  <span>1 nhà sách</span>
+                </label>
+                <label class="mode-option" for="routeModeMany">
+                  <input id="routeModeMany" type="radio" name="routeMode" value="many" checked>
+                  <span>Nhiều</span>
+                </label>
+                <label class="mode-option" for="routeModeAll">
+                  <input id="routeModeAll" type="radio" name="routeMode" value="all">
+                  <span>Tất cả (<span id="routeAllCount">0</span>)</span>
+                </label>
+              </div>
+              <ul id="routeStopList" class="route-stop-list" aria-label="Danh sách chọn nhà sách đi qua"></ul>
+            </div>
+
+            <div class="field btn-row">
+              <button id="findRouteBtn" class="btn btn--primary" type="button" disabled>Tìm đường</button>
+              <button id="clearRouteBtn" class="btn" type="button">Xóa lộ trình</button>
+            </div>
+
+            <div id="routeResult" class="placeholder-note" role="status" aria-live="polite">
+              Chọn điểm bắt đầu, điểm kết thúc và nhà sách để tìm lộ trình đường bộ.
+            </div>
+          </div>
+        </details>
+
+        <!-- 4. Danh sách -->
+        <details class="accordion">
+          <summary class="accordion__summary">4. Danh sách nhà sách</summary>
+          <div class="accordion__content">
+            <div class="list-meta">
+              <span id="storeCountLabel">0 nhà sách</span>
+            </div>
+            <ul id="storeList" class="store-list" aria-label="Danh sách nhà sách đang hiển thị"></ul>
+          </div>
+        </details>
+      </div>
+
+      <footer class="sidebar__footer">
+        Dữ liệu nền &amp; nhà sách: OpenStreetMap (ODbL). Ranh giới 126 phường/xã Hà Nội (2025).
+      </footer>
+    </aside>
+
+    <main class="map-pane" aria-label="Bản đồ nhà sách Hà Nội">
+      <button id="sidebarOpenBtn" class="map-menu-btn" type="button" aria-label="Mở bảng điều khiển" aria-controls="sidebar" aria-expanded="false">
+        <span aria-hidden="true">☰</span>
+        <span>Điều khiển</span>
+      </button>
+
+      <div id="toastRegion" class="toast-region" role="status" aria-live="polite"></div>
+
+      <div id="loadingOverlay" class="loading-overlay is-hidden" role="status" aria-live="polite">
+        <span class="spinner" aria-hidden="true"></span>
+        <span id="loadingLabel">Đang tải dữ liệu bản đồ…</span>
+      </div>
+
+      <div id="map" class="map-container"></div>
+    </main>
+  </div>
+
+  <!-- Thư viện UMD (nạp từ assets/vendor/, theo đúng thứ tự docs/ARCHITECTURE.md §2) -->
+  <script src="assets/vendor/leaflet/leaflet.js"></script>
+  <script src="assets/vendor/leaflet.heat/leaflet-heat.js"></script>
+  <script src="assets/vendor/turf/turf.min.js"></script>
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>

@@ -108,7 +108,7 @@
 
 ## PHASE 2 — Bản đồ nền + Choropleth + Đếm phường/xã
 
-### [P2-T1] Khung `index.html` + CSS nền tảng — [ ]
+### [P2-T1] Khung `index.html` + CSS nền tảng — [x]
 - **Mục tiêu:** bố cục 2 vùng (sidebar + bản đồ), design tokens.
 - **File tác động:** `index.html`, `assets/css/variables.css`, `assets/css/style.css`
 - **DoD:** sidebar ~340 px + bản đồ full; thứ tự `<script>` đúng (`ARCHITECTURE.md` §2); font dự phòng; chưa có logic.

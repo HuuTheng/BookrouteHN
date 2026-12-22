@@ -1,0 +1,70 @@
+/* Design tokens cho BookRouteHN (theo docs/UI_UX_SPEC.md §2) */
+
+:root {
+  /* Nền & chữ */
+  --color-bg: #f5f7fa;
+  --color-surface: #ffffff;
+  --color-surface-muted: #eef2f6;
+  --color-text: #1f2933;
+  --color-text-muted: #52606d;
+  --color-border: #d9e2ec;
+  --color-border-strong: #bcccdc;
+
+  /* Nhấn chính (nút, liên kết, focus) */
+  --color-primary: #2b6cb0;
+  --color-primary-hover: #245a94;
+  --color-primary-contrast: #ffffff;
+  --color-focus-ring: #1d4f91;
+
+  /* Trạng thái */
+  --color-success: #2f855a;
+  --color-success-bg: #e6f4ea;
+  --color-warning-bg: #fff8e1;
+  --color-warning-text: #7a4d00;
+  --color-warning-border: #f6d58e;
+  --color-danger: #c53030;
+  --color-danger-bg: #fdecea;
+  --color-info-bg: #e8f1fb;
+  --color-info-text: #1d4f91;
+  --color-neutral-bg: #e4e7eb;
+  --color-neutral-text: #3e4c59;
+
+  /* Choropleth — ColorBrewer "Blues" 5 cấp + cấp 0 riêng */
+  --choro-0: #f0f0f0;
+  --choro-1: #eff3ff;
+  --choro-2: #bdd7e7;
+  --choro-3: #6baed6;
+  --choro-4: #3182bd;
+  --choro-5: #08519c;
+
+  /* Kích thước */
+  --sidebar-width: 340px;
+  --sidebar-width-tablet: 300px;
+  --radius: 8px;
+  --radius-sm: 6px;
+  --radius-pill: 999px;
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 24px;
+  --touch-min: 44px;
+  --shadow-card: 0 1px 3px rgba(16, 24, 40, 0.12);
+  --shadow-float: 0 4px 12px rgba(16, 24, 40, 0.16);
+  --overlay-backdrop: rgba(16, 24, 40, 0.42);
+  --loading-backdrop: rgba(255, 255, 255, 0.82);
+
+  /* Thứ tự lớp UI */
+  --z-map: 1;
+  --z-control: 800;
+  --z-backdrop: 900;
+  --z-sidebar: 1000;
+  --z-loading: 1100;
+
+  /* Chữ */
+  --font-sans: "Be Vietnam Pro", "Segoe UI", Roboto, "Helvetica Neue", Arial, system-ui, sans-serif;
+  --font-size-base: 15px;
+  --font-size-sm: 13px;
+  --font-size-xs: 12px;
+  --font-size-lg: 19px;
+}
