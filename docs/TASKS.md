@@ -92,7 +92,7 @@
 - **DoD:** đủ 11 trường; `id` duy nhất; thương hiệu đã chuẩn hóa; `data_status` đúng; `TC-DATA-01…10, 13, 14` PASS.
 - **Phụ thuộc:** P1-T2, P1-T3 (hoặc chỉ P1-T2 nếu dùng dữ liệu mẫu)
 
-### [P1-T5] Viết `js/dataLoader.js` — [ ]
+### [P1-T5] Viết `js/dataLoader.js` — [x]
 - **Mục tiêu:** `loadAll`, `validateStores`, `normalizeStore`, `buildBrandCatalog` theo `ARCHITECTURE.md` §4.
 - **File tác động:** `js/dataLoader.js`
 - **DoD:** gom `issues` (không ném lỗi vì 1 bản ghi); phát hiện `file://`; chuẩn hóa NFC/`''→null`; danh mục thương hiệu đúng quy tắc (≥ 3 điểm, tối đa 6, còn lại "khác"); phần kiểm tra là hàm thuần gọi được từ `tests/`.
