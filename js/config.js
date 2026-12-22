@@ -31,15 +31,15 @@ export const MARKER_STYLE = {
   fillOpacity: 0.92,
 };
 
-// Cấu hình dịch vụ chỉ đường xe máy (Valhalla demo FOSSGIS — kiểm chứng lại ở P4-T4)
+// Cấu hình dịch vụ chỉ đường xe máy (Valhalla demo FOSSGIS — đã kiểm chứng spike P4-T4 ngày 2026-12-22)
 export const ROUTER = {
   provider: 'valhalla',
   baseUrl: 'https://valhalla1.openstreetmap.de',
   costing: 'motorcycle',
   timeoutMs: 15000,
   minIntervalMs: 1100,
-  maxLocationsPerRoute: 20,
-  maxMatrixPairs: 1000,
+  maxLocationsPerRoute: 10,
+  maxMatrixPairs: 100,
 };
 
 export const ROUTING = {

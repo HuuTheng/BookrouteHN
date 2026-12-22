@@ -28,12 +28,20 @@ Cho **Start** `S`, **End** `E` và tập điểm dừng `P = {p1…pn}` (nhà s�
 | Quy tắc dùng | Demo công khai theo **fair-use** (có giới hạn tốc độ); không cam kết uptime |
 | Khóa API | Không cần |
 
-**Phải kiểm chứng sớm** (bước "spike" ở `P4-T4`, vì mình chưa gọi thử được từ môi trường soạn tài liệu):
-- [ ] Gọi từ trình duyệt (`localhost`) có bị chặn CORS không? (POST JSON hay GET `?json=`?)
-- [ ] Giới hạn thật: số điểm tối đa của `route`; số cặp tối đa của `sources_to_targets`.
-- [ ] Tuyến `motorcycle` vs `motor_scooter` trên 3–5 cặp điểm quen thuộc ở Hà Nội — chọn hồ sơ hợp lý hơn (so sánh bằng mắt/định tính, **không** sao chép dữ liệu từ dịch vụ khác).
-- [ ] Điểm đặt trên đường chỉ dành cho người đi bộ có gây lỗi "không tìm thấy đường gần" không? Cách xử lý.
-- [ ] Độ trễ trung bình mỗi yêu cầu.
+**Đã kiểm chứng ở `P4-T4` (ngày `2026-12-22`, máy chủ `https://valhalla1.openstreetmap.de`):**
+- [x] **CORS từ `http://localhost:8000`:** `OPTIONS /route` trả `204` kèm `Access-Control-Allow-Origin: *`, `Access-Control-Allow-Methods: GET, POST, OPTIONS`, `Access-Control-Allow-Headers: Content-Type, X-Client-Id`. Gọi `POST` JSON trực tiếp hoạt động bình thường.
+- [x] **Giới hạn thật:**
+  - `POST /route`: tối đa **`10` điểm/yêu cầu** (gửi 20 điểm → `HTTP 400`, `error_code: 150`, `"Exceeded max locations: 10"`).
+  - `POST /sources_to_targets`: tối đa **`100` cặp (`sources × targets ≤ 100`)** (`10×10` và `1×79` → `HTTP 200`; `10×50` và `20×80` → `HTTP 400`, `error_code: 150`, `"Exceeded max locations: 100.000000"`).
+- [x] **So sánh `motorcycle` vs `motor_scooter` (4 cặp nhà sách thật tại Hà Nội — `TC-ROUTE-20`):**
+  - Tràng Tiền → Trí Tuệ Giảng Võ: `motorcycle` `5,35 km / 15,4 phút` vs `motor_scooter` `4,93 km / 15,5 phút`.
+  - Nghĩa Đô → Thanh Xuân (Phương Nam): `5,99 km / 17,8 phút` vs `5,98 km / 17,8 phút`.
+  - Hoàn Kiếm → Long Biên (Fahasa): `8,32 km / 24,0 phút` vs `8,32 km / 24,4 phút`.
+  - Phố Sách 19/12 → Tây Mỗ (Fahasa): `13,51 km / 39,7 phút` vs `13,51 km / 40,6 phút`.
+  - Kết quả gần tương đồng (chênh thời gian ≤ 1 phút); giữ mặc định **`motorcycle`** (có thể đổi sang `motor_scooter` trong `config.js` nếu chủ dự án muốn).
+- [x] **Điểm không có đường gần:** `HTTP 400`, `error_code: 171`, `"No suitable edges near location"` → adapter gắn mã lỗi rõ để UI thông báo **`UI-22`**.
+- [x] **Độ trễ trung bình:** **`250 ms`** (min `225 ms`, max `297 ms` trên 11 yêu cầu).
+- [x] **Xác nhận bất đối xứng:** ma trận `4×4` trả `[0][1] = 5,901 km` khác `[1][0] = 6,110 km`.
 
 Cấu trúc `routing.js` tách lớp **adapter** nhỏ (`fetchMatrixBlock`, `fetchRouteChunk`) để sau này có thể đổi nhà cung cấp (kể cả OSRM nếu bạn muốn quay lại ô tô) mà không sửa thuật toán.
 
@@ -117,7 +125,7 @@ export function decodePolyline6(str) {
 - Ô `null` (không có đường) → coi như `+∞` và ghi `warnings`; nếu `S→E` hoặc điểm nào đó không thể đến được → báo lỗi nêu **tên nhà sách** gây vấn đề.
 - Thất bại toàn bộ khối (mạng/timeout/4xx/5xx) → sang **[4] Fallback hiển thị**; **không** thay bằng Haversine để "tối ưu rồi gắn nhãn tối ưu".
 
-Ước lượng số yêu cầu: `M = 50`, `maxMatrixPairs = 1000` → `k = 20` → 3 yêu cầu (~3–4 s). Giá trị thật chốt ở spike.
+Ước lượng số yêu cầu sau spike `P4-T4` (`maxMatrixPairs = 100`): với 8 điểm dừng (`M = 10`) chỉ cần **1 yêu cầu** (`10×10 = 100`); với 12 điểm dừng (`M = 14`, `k = 7`) cần **2 yêu cầu**; với `M = 50` (`k = 2`) cần 25 yêu cầu (~28 s do giãn cách 1,1 s). Với khoảng cách từ Start cho Popup (`1 × 79 = 79 ≤ 100`) chỉ cần **1 yêu cầu duy nhất (~250 ms)**.
 
 ## 7. Bước 2 — Sắp xếp thứ tự ghé thăm
 
@@ -197,8 +205,8 @@ Khi người dùng đặt/đổi **Start** hoặc bộ lọc đổi:
 | `ROUTER.costing` | `'motorcycle'` | So với `'motor_scooter'` ở spike |
 | `ROUTER.minIntervalMs` | 1100 | fair-use |
 | `ROUTER.timeoutMs` | 15000 | |
-| `ROUTER.maxLocationsPerRoute` | 20 | **Giả định thận trọng** — kiểm chứng ở `P4-T5` |
-| `ROUTER.maxMatrixPairs` | 1000 | **Giả định thận trọng** — kiểm chứng ở `P4-T5` |
+| `ROUTER.maxLocationsPerRoute` | 10 | **Đã kiểm chứng ở `P4-T4`** (`HTTP 400 error_code 150` khi > 10) |
+| `ROUTER.maxMatrixPairs` | 100 | **Đã kiểm chứng ở `P4-T4`** (`sources × targets ≤ 100`) |
 | `ROUTING.exactMaxStops` | 9 | 9! ≈ 362 880 |
 | `ROUTING.maxStops` | 48 | Ma trận ≤ 50×50 |
 | `ROUTING.twoOptMaxPasses` | 50 | |

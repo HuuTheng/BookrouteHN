@@ -4,9 +4,291 @@
  * Không chạm DOM hay Leaflet (theo docs/ARCHITECTURE.md §3–4, docs/ROUTING_SPEC.md).
  */
 
-import { ROUTING } from './config.js';
+import { ROUTER, ROUTING } from './config.js';
 
 const EPS = 1e-9;
+const PRIORITY_RANK = { high: 0, normal: 1, low: 2 };
+const responseCache = new Map();
+const requestQueue = [];
+let isQueueRunning = false;
+let lastRequestTime = 0;
+
+/**
+ * Giải mã chuỗi polyline độ chính xác 6 của Valhalla thành mảng [lat, lng] (đúng thứ tự Leaflet).
+ * Valhalla mã hóa delta tọa độ nhân 1e6 bằng thuật toán zigzag + varint 5-bit.
+ * @param {string} str Chuỗi shape polyline6 từ API Valhalla
+ * @returns {[number, number][]} Mảng tọa độ [lat, lng]
+ */
+export function decodePolyline6(str) {
+  if (typeof str !== 'string' || str.length === 0) return [];
+  const out = [];
+  let i = 0;
+  let lat = 0;
+  let lng = 0;
+  while (i < str.length) {
+    for (const axis of ['lat', 'lng']) {
+      let result = 0;
+      let shift = 0;
+      let byte;
+      do {
+        byte = str.charCodeAt(i++) - 63;
+        result |= (byte & 0x1f) << shift;
+        shift += 5;
+      } while (byte >= 0x20 && i <= str.length);
+      const delta = (result & 1) ? ~(result >> 1) : (result >> 1);
+      if (axis === 'lat') lat += delta;
+      else lng += delta;
+    }
+    out.push([lat / 1e6, lng / 1e6]);
+  }
+  return out;
+}
+
+const waitMs = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+const formatPointKey = ([lng, lat]) => `${lat.toFixed(6)},${lng.toFixed(6)}`;
+
+function makeAbortError() {
+  const err = new Error('Yêu cầu chỉ đường đã bị hủy.');
+  err.name = 'AbortError';
+  err.code = 'ABORTED';
+  return err;
+}
+
+function enqueueRequest(taskFn, { priority = 'normal', signal = null } = {}) {
+  return new Promise((resolve, reject) => {
+    if (signal?.aborted) {
+      reject(makeAbortError());
+      return;
+    }
+    const item = {
+      taskFn,
+      priority: PRIORITY_RANK[priority] ?? PRIORITY_RANK.normal,
+      signal,
+      resolve,
+      reject,
+    };
+    requestQueue.push(item);
+    // Ưu tiên: route (high) > ma trận tối ưu (normal) > prefetch popup (low)
+    requestQueue.sort((a, b) => a.priority - b.priority);
+    processQueue();
+  });
+}
+
+async function processQueue() {
+  if (isQueueRunning) return;
+  isQueueRunning = true;
+
+  while (requestQueue.length > 0) {
+    const item = requestQueue.shift();
+    if (item.signal?.aborted) {
+      item.reject(makeAbortError());
+      continue;
+    }
+
+    const elapsed = Date.now() - lastRequestTime;
+    const wait = ROUTER.minIntervalMs - elapsed;
+    if (lastRequestTime > 0 && wait > 0) {
+      await waitMs(wait);
+    }
+    if (item.signal?.aborted) {
+      item.reject(makeAbortError());
+      continue;
+    }
+
+    lastRequestTime = Date.now();
+    try {
+      const value = await item.taskFn();
+      item.resolve(value);
+    } catch (err) {
+      item.reject(err);
+    }
+  }
+
+  isQueueRunning = false;
+}
+
+async function postValhalla(endpoint, payload, { signal = null, priority = 'normal', retries = 1 } = {}) {
+  const url = `${ROUTER.baseUrl}${endpoint}`;
+  const runOnce = async (attempt) => {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), ROUTER.timeoutMs);
+    const onExternalAbort = () => controller.abort();
+    if (signal) signal.addEventListener('abort', onExternalAbort, { once: true });
+
+    try {
+      const res = await fetch(url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+        signal: controller.signal,
+      });
+
+      if (!res.ok) {
+        let errorJson = null;
+        try {
+          errorJson = await res.json();
+        } catch {
+          // giữ null nếu phản hồi không phải JSON
+        }
+        const err = new Error(errorJson?.error || `HTTP ${res.status}`);
+        err.status = res.status;
+        err.valhallaCode = errorJson?.error_code ?? null;
+        err.code = err.valhallaCode === 171
+          ? 'NO_ROAD_NEAR'
+          : res.status === 429
+            ? 'RATE_LIMIT'
+            : 'HTTP_ERROR';
+
+        if (res.status === 429 && attempt < retries && !signal?.aborted) {
+          await waitMs(ROUTER.minIntervalMs);
+          lastRequestTime = Date.now();
+          return runOnce(attempt + 1);
+        }
+        throw err;
+      }
+
+      try {
+        return await res.json();
+      } catch (parseErr) {
+        const err = new Error('Phản hồi dịch vụ chỉ đường không phải JSON hợp lệ.');
+        err.code = 'JSON_ERROR';
+        err.cause = parseErr;
+        throw err;
+      }
+    } catch (err) {
+      if (signal?.aborted) throw makeAbortError();
+      if (err?.name === 'AbortError') {
+        const timeoutErr = new Error('Hết thời gian chờ dịch vụ chỉ đường.');
+        timeoutErr.code = 'TIMEOUT';
+        throw timeoutErr;
+      }
+      // Thử lại tối đa 1 lần cho lỗi mạng tạm thời (không thử lại 4xx khác 429)
+      const isTransient = !err.status && err.code !== 'JSON_ERROR' && err.code !== 'NO_ROAD_NEAR';
+      if (isTransient && attempt < retries && !signal?.aborted) {
+        await waitMs(ROUTER.minIntervalMs);
+        lastRequestTime = Date.now();
+        return runOnce(attempt + 1);
+      }
+      throw err;
+    } finally {
+      clearTimeout(timer);
+      if (signal) signal.removeEventListener('abort', onExternalAbort);
+    }
+  };
+
+  return enqueueRequest(() => runOnce(0), { priority, signal });
+}
+
+/**
+ * Xóa bộ nhớ đệm phản hồi chỉ đường (tiện cho kiểm thử).
+ */
+export function clearRoutingCache() {
+  responseCache.clear();
+}
+
+/**
+ * Adapter gọi Valhalla /sources_to_targets cho một khối (sources × targets <= maxMatrixPairs).
+ * Tọa độ đầu vào theo chuẩn GeoJSON [lng, lat].
+ * @param {[number, number][]} sources Mảng điểm nguồn [lng, lat]
+ * @param {[number, number][]} targets Mảng điểm đích [lng, lat]
+ * @param {{ signal?: AbortSignal|null, priority?: 'high'|'normal'|'low', costing?: string }} [options]
+ * @returns {Promise<Array<Array<{km: number, minutes: number}|null>>>}
+ */
+export async function fetchMatrixBlock(sources, targets, options = {}) {
+  const costing = options.costing ?? ROUTER.costing;
+  const cacheKey = `matrix|${costing}|${sources.map(formatPointKey).join(';')}|${targets.map(formatPointKey).join(';')}`;
+  if (responseCache.has(cacheKey)) {
+    return responseCache.get(cacheKey);
+  }
+
+  const payload = {
+    sources: sources.map(([lon, lat]) => ({ lat, lon })),
+    targets: targets.map(([lon, lat]) => ({ lat, lon })),
+    costing,
+    units: 'kilometers',
+  };
+
+  const json = await postValhalla('/sources_to_targets', payload, {
+    signal: options.signal ?? null,
+    priority: options.priority ?? 'normal',
+  });
+
+  const rows = json?.sources_to_targets ?? [];
+  const matrix = rows.map((row) =>
+    row.map((cell) => {
+      if (!cell || !Number.isFinite(cell.distance) || !Number.isFinite(cell.time)) {
+        return null;
+      }
+      return { km: cell.distance, minutes: cell.time / 60 };
+    })
+  );
+
+  responseCache.set(cacheKey, matrix);
+  return matrix;
+}
+
+/**
+ * Adapter gọi Valhalla /route cho một chặng (<= maxLocationsPerRoute điểm).
+ * Tọa độ đầu vào theo chuẩn GeoJSON [lng, lat]; hình học trả về là [lat, lng] (Leaflet).
+ * @param {[number, number][]} locations Mảng điểm [lng, lat] (mọi điểm type='break')
+ * @param {{ signal?: AbortSignal|null, priority?: 'high'|'normal'|'low', costing?: string }} [options]
+ * @returns {Promise<{
+ *   legs: Array<{ km: number, minutes: number, geometryLatLng: [number, number][] }>,
+ *   totalKm: number,
+ *   totalMinutes: number,
+ *   geometryLatLng: [number, number][]
+ * }>}
+ */
+export async function fetchRouteChunk(locations, options = {}) {
+  const costing = options.costing ?? ROUTER.costing;
+  const cacheKey = `route|${costing}|${locations.map(formatPointKey).join(';')}`;
+  if (responseCache.has(cacheKey)) {
+    return responseCache.get(cacheKey);
+  }
+
+  const payload = {
+    locations: locations.map(([lon, lat]) => ({ lat, lon, type: 'break' })),
+    costing,
+    directions_options: { units: 'kilometers' },
+  };
+
+  const json = await postValhalla('/route', payload, {
+    signal: options.signal ?? null,
+    priority: options.priority ?? 'high',
+  });
+
+  const trip = json?.trip;
+  if (!trip || !Array.isArray(trip.legs)) {
+    const err = new Error('Phản hồi lộ trình thiếu dữ liệu chặng.');
+    err.code = 'JSON_ERROR';
+    throw err;
+  }
+
+  const legs = trip.legs.map((leg) => ({
+    km: Number(leg?.summary?.length ?? 0),
+    minutes: Number(leg?.summary?.time ?? 0) / 60,
+    geometryLatLng: decodePolyline6(leg?.shape ?? ''),
+  }));
+
+  // Nối hình học các chặng, bỏ điểm đầu bị trùng với điểm cuối chặng trước
+  const geometryLatLng = [];
+  for (const leg of legs) {
+    for (let i = 0; i < leg.geometryLatLng.length; i++) {
+      if (i === 0 && geometryLatLng.length > 0) continue;
+      geometryLatLng.push(leg.geometryLatLng[i]);
+    }
+  }
+
+  const result = {
+    legs,
+    totalKm: Number(trip?.summary?.length ?? 0),
+    totalMinutes: Number(trip?.summary?.time ?? 0) / 60,
+    geometryLatLng,
+  };
+  responseCache.set(cacheKey, result);
+  return result;
+}
 
 function edgeCost(matrix, from, to) {
   const value = matrix?.[from]?.[to];

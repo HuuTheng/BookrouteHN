@@ -206,7 +206,7 @@
 - **DoD:** `TC-ROUTE-08` PASS (dùng ma trận giả lập); S/E cố định; tất định; ghi lại % chênh lệch heuristic so với vét cạn.
 - **Phụ thuộc:** P2-T3
 
-### [P4-T4] Spike dịch vụ chỉ đường + adapter + hàng đợi — [ ]
+### [P4-T4] Spike dịch vụ chỉ đường + adapter + hàng đợi — [x]
 - **Mục tiêu:** gọi thử Valhalla để chốt CORS, giới hạn, hồ sơ xe máy; viết `fetchMatrixBlock`, `fetchRouteChunk`, `decodePolyline6`, hàng đợi giãn cách/timeout/hủy/cache.
 - **File tác động:** `js/routing.js`, `js/config.js`, `docs/ROUTING_SPEC.md` (cập nhật §3, §12 theo kết quả thật)
 - **DoD:** checklist *spike* ở `ROUTING_SPEC.md` §3 đã điền; chọn `motorcycle` hay `motor_scooter` (`TC-ROUTE-20`); `TC-ROUTE-14/15` PASS; **báo cáo kết quả spike cho chủ dự án trước khi làm tiếp**.
