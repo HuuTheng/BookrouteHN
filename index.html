@@ -194,6 +194,19 @@
     </main>
   </div>
 
+  <!-- Phát hiện sớm file:// bằng script thường (ES Module bị trình duyệt chặn qua file://) -->
+  <script>
+    if (window.location.protocol === 'file:') {
+      const region = document.getElementById('bannerRegion');
+      if (region) {
+        const msg = document.createElement('div');
+        msg.className = 'banner banner--error';
+        msg.setAttribute('role', 'alert');
+        msg.textContent = 'Trang cần chạy qua máy chủ cục bộ. Hãy chạy python -m http.server 8000 trong thư mục dự án rồi mở http://localhost:8000 (xem README).';
+        region.appendChild(msg);
+      }
+    }
+  </script>
   <!-- Thư viện UMD (nạp từ assets/vendor/, theo đúng thứ tự docs/ARCHITECTURE.md §2) -->
   <script src="assets/vendor/leaflet/leaflet.js"></script>
   <script src="assets/vendor/leaflet.heat/leaflet-heat.js"></script>

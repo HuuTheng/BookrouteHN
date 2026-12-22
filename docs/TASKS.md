@@ -114,7 +114,7 @@
 - **DoD:** sidebar ~340 px + bản đồ full; thứ tự `<script>` đúng (`ARCHITECTURE.md` §2); font dự phòng; chưa có logic.
 - **Phụ thuộc:** P1-T6
 
-### [P2-T2] Chép thư viện về máy + `config.js` + bản đồ nền — [ ]
+### [P2-T2] Chép thư viện về máy + `config.js` + bản đồ nền — [x]
 - **Mục tiêu:** có `assets/vendor/` (Leaflet 1.9.4, leaflet.heat 0.2.0, Turf 6.5.0 + LICENSE); `config.js`; `initMap`; nền OSM; thông báo `file://`/thiếu thư viện.
 - **File tác động:** `assets/vendor/**`, `index.html`, `js/config.js`, `js/mapLayers.js`, `js/app.js`
 - **DoD:** thư viện chạy từ máy (Leaflet `images/` cạnh `leaflet.css`); bản đồ hiện tại tâm Hà Nội; dòng bản quyền OSM hiển thị; mở bằng `file://` thấy UI-02; ghi phiên bản vào README; `TC-ENV-01`, `TC-ENV-09` PASS.

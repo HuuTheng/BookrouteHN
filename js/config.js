@@ -1,0 +1,63 @@
+/**
+ * Hằng số cấu hình dùng chung cho BookRouteHN.
+ * Không chứa logic hay side-effect (theo docs/ARCHITECTURE.md §4, §8).
+ */
+
+export const HANOI_CENTER_LATLNG = [21.0285, 105.8542]; // [lat, lng] — dùng cho Leaflet
+export const DEFAULT_ZOOM = 11;
+export const UNIT_LABEL = 'Phường/Xã';
+
+export const DATA_URLS = {
+  districts: 'data/hanoi_districts.geojson',
+  stores: 'data/bookstores.geojson',
+};
+
+// Nền bản đồ OpenStreetMap (bắt buộc giữ dòng attribution theo giấy phép ODbL)
+export const OSM_TILE_URL = 'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
+export const OSM_ATTRIBUTION = '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">OpenStreetMap</a> contributors';
+
+// Bảng màu thương hiệu (không dùng xanh dương để khỏi lẫn Choropleth Blues)
+export const BRAND_COLORS = ['#D55E00', '#009E73', '#E69F00', '#CC79A7', '#7B3294', '#A0522D'];
+export const BRAND_OTHER = { id: 'khac', name: 'Nhà sách khác/độc lập', color: '#666666' };
+export const BRAND_MIN_STORES = 3;
+
+// Cấu hình dịch vụ chỉ đường xe máy (Valhalla demo FOSSGIS — kiểm chứng lại ở P4-T4)
+export const ROUTER = {
+  provider: 'valhalla',
+  baseUrl: 'https://valhalla1.openstreetmap.de',
+  costing: 'motorcycle',
+  timeoutMs: 15000,
+  minIntervalMs: 1100,
+  maxLocationsPerRoute: 20,
+  maxMatrixPairs: 1000,
+};
+
+export const ROUTING = {
+  exactMaxStops: 9,
+  maxStops: 48,
+  twoOptMaxPasses: 50,
+  duplicateMeters: 5,
+};
+
+export const HEATMAP_DEFAULT = {
+  radius: 25,
+  blur: 15,
+  maxZoom: 17,
+  minOpacity: 0.35,
+};
+
+// Thứ tự lớp bản đồ (z-index theo docs/ARCHITECTURE.md §7)
+export const MAP_PANES = {
+  districtsPane: 350,
+  heatPane: 380,
+  routePane: 450,
+  startEndPane: 650,
+};
+
+// Thông điệp giao diện dùng sớm (docs/UI_UX_SPEC.md §8)
+export const UI_MESSAGES = {
+  fileProtocol:
+    'Trang cần chạy qua máy chủ cục bộ. Hãy chạy python -m http.server 8000 trong thư mục dự án rồi mở http://localhost:8000 (xem README).',
+  missingVendor:
+    'Không tải được thư viện bản đồ. Hãy kiểm tra thư mục assets/vendor (xem README) rồi tải lại trang.',
+};
