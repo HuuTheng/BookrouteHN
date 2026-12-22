@@ -160,7 +160,7 @@
 - **DoD:** marker có viền trắng, màu theo thương hiệu (nhóm "khác" màu xám); bật/tắt lớp độc lập; `TC-UI-11` PASS; không nhân đôi marker khi lọc.
 - **Phụ thuộc:** P2-T5
 
-### [P3-T2] Popup (escape, fallback văn bản, giờ mở cửa, ô khoảng cách) — [ ]
+### [P3-T2] Popup (escape, fallback văn bản, giờ mở cửa, ô khoảng cách) — [x]
 - **Mục tiêu:** FR-M8; `buildPopupHtml`, `openStatus` (giờ thiết bị), `fmtKm`, `escapeHtml`; ô khoảng cách có đủ trạng thái `none/loading/ready/error`.
 - **File tác động:** `js/mapLayers.js`, `assets/css/style.css`
 - **DoD:** `TC-UI-05/06/07/15` PASS; không `undefined/null/NaN`; XSS thử không chạy; 3 nút hoạt động bằng delegation; ô khoảng cách hiển thị đúng 4 trạng thái bằng **dữ liệu giả lập** (số liệu thật nối ở P4-T7); **không** có nhãn độ tin cậy dữ liệu.

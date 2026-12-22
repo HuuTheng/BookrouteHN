@@ -29,8 +29,143 @@ export const toLatLng = ([lng, lat]) => [lat, lng];
 export const toLngLat = ([lat, lng]) => [lng, lat];
 
 const HTML_ESCAPES = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
-const escapeHtml = (value) =>
+
+/**
+ * Escape ký tự đặc biệt trước khi đưa chuỗi dữ liệu vào HTML (chống XSS).
+ * @param {*} value Giá trị bất kỳ
+ * @returns {string}
+ */
+export const escapeHtml = (value) =>
   String(value ?? '').replace(/[&<>"']/g, (ch) => HTML_ESCAPES[ch]);
+
+const kmFmt = new Intl.NumberFormat('vi-VN', {
+  minimumFractionDigits: 2,
+  maximumFractionDigits: 2,
+});
+
+/**
+ * Định dạng quãng đường đường bộ (km) theo chuẩn vi-VN (2 chữ số thập phân).
+ * CẤM truyền khoảng cách đường chim bay / Haversine vào hàm này.
+ * @param {number} km Quãng đường đường bộ tính bằng km
+ * @returns {string}
+ */
+export const fmtKm = (km) => `${kmFmt.format(km)} km`;
+
+/**
+ * Xác định trạng thái mở cửa thông thường theo giờ của thiết bị (không xử lý múi giờ/ngày lễ).
+ * Hỗ trợ ca qua nửa đêm (vd. 18:00 → 02:00) và closeTime = "24:00".
+ * @param {string|null|undefined} openTime "HH:mm"
+ * @param {string|null|undefined} closeTime "HH:mm" hoặc "24:00"
+ * @param {Date} [now=new Date()] Cho phép truyền thời gian giả để unit test
+ * @returns {'open'|'closed'|'unknown'}
+ */
+export function openStatus(openTime, closeTime, now = new Date()) {
+  if (typeof openTime !== 'string' || typeof closeTime !== 'string' || !openTime || !closeTime) {
+    return 'unknown';
+  }
+  const toMin = (t) => {
+    const m = /^(\d{2}):(\d{2})$/.exec(t.trim());
+    if (!m) return NaN;
+    const h = Number(m[1]);
+    const min = Number(m[2]);
+    if (h > 24 || min > 59 || (h === 24 && min > 0)) return NaN;
+    return h * 60 + min;
+  };
+  const o = toMin(openTime);
+  const c = toMin(closeTime);
+  const n = now.getHours() * 60 + now.getMinutes();
+  if (Number.isNaN(o) || Number.isNaN(c) || o === c) return 'unknown';
+  const isOpen = o < c ? (n >= o && n < c) : (n >= o || n < c);
+  return isOpen ? 'open' : 'closed';
+}
+
+const OPEN_STATUS_META = {
+  open: { label: 'Đang mở', cls: 'badge--open' },
+  closed: { label: 'Đã đóng', cls: 'badge--closed' },
+  unknown: { label: 'Không rõ giờ', cls: 'badge--unknown' },
+};
+
+function formatDistanceText(distance) {
+  if (!distance || distance.status === 'none') return 'Chưa chọn điểm bắt đầu';
+  if (distance.status === 'loading') return 'Đang tính khoảng cách đường bộ…';
+  if (distance.status === 'error') return 'Chưa tính được khoảng cách đường bộ';
+  if (distance.status === 'ready') {
+    if (!Number.isFinite(distance.km)) return '—';
+    if (Number.isFinite(distance.legIndex) && Number.isFinite(distance.cumulativeKm)) {
+      return `Chặng ${distance.legIndex}: ${fmtKm(distance.km)} · Tích lũy: ${fmtKm(distance.cumulativeKm)} (đường bộ)`;
+    }
+    return `${fmtKm(distance.km)} (đường bộ, xe máy)`;
+  }
+  return '—';
+}
+
+/**
+ * Dựng HTML Popup chi tiết một nhà sách (đã escapeHtml toàn bộ chuỗi dữ liệu).
+ * Không hiển thị nhãn verified/unverified (FR-D4). Không bao giờ hiện undefined/null/NaN.
+ * @param {object} store Feature GeoJSON nhà sách
+ * @param {object} [ctx] { brandCatalog, isStop, isStart, isEnd, distance, now }
+ * @returns {string} Chuỗi HTML an toàn
+ */
+export function buildPopupHtml(store, ctx = {}) {
+  const props = store?.properties ?? {};
+  const id = props.id ?? '';
+  const name = props.name || 'Nhà sách (chưa rõ tên)';
+  const brand = resolveBrand(props.brand, ctx.brandCatalog);
+  const brandLabel = props.brand ? brand.name : 'Nhà sách độc lập/khác';
+  const address = props.address || 'Chưa có thông tin địa chỉ';
+  const district = props.district_name || 'Chưa xác định';
+
+  const statusKey = openStatus(props.open_time, props.close_time, ctx.now ?? new Date());
+  const statusMeta = OPEN_STATUS_META[statusKey];
+  const hoursText = props.open_time && props.close_time
+    ? `${props.open_time} – ${props.close_time}`
+    : 'Chưa có thông tin giờ mở cửa';
+  const hoursNoteHtml = props.hours_note
+    ? `<div class="popup__hours-note">${escapeHtml(props.hours_note)}</div>`
+    : '';
+
+  const distanceText = formatDistanceText(ctx.distance);
+  const stopBtnLabel = ctx.isStop ? 'Bỏ khỏi điểm đi qua' : 'Chọn làm điểm đi qua';
+  const startDisabled = ctx.isStart ? ' disabled' : '';
+  const endDisabled = ctx.isEnd ? ' disabled' : '';
+
+  return [
+    `<div class="popup" data-popup-store-id="${escapeHtml(id)}">`,
+    `<h3 class="popup__title">${escapeHtml(name)}</h3>`,
+    `<div class="popup__brand"><span class="popup__brand-dot" style="background:${escapeHtml(brand.color)}" aria-hidden="true"></span><span>${escapeHtml(brandLabel)}</span></div>`,
+    '<div class="popup__meta">',
+    `<div class="popup__row"><strong>Địa chỉ:</strong> <span>${escapeHtml(address)}</span></div>`,
+    `<div class="popup__row"><strong>Giờ:</strong> <span>${escapeHtml(hoursText)}</span> <span class="badge ${statusMeta.cls}">${statusMeta.label}</span>${hoursNoteHtml}</div>`,
+    `<div class="popup__row"><strong>Khu vực:</strong> <span>${escapeHtml(district)}</span></div>`,
+    `<div class="popup__row"><strong>Cách điểm bắt đầu:</strong> <span data-role="popup-distance">${escapeHtml(distanceText)}</span></div>`,
+    '</div>',
+    '<div class="popup__actions">',
+    `<button type="button" class="btn btn--block" data-action="toggle-stop" data-store-id="${escapeHtml(id)}">${stopBtnLabel}</button>`,
+    '<div class="popup__actions-row">',
+    `<button type="button" class="btn" data-action="set-start" data-store-id="${escapeHtml(id)}"${startDisabled}>Đặt làm điểm bắt đầu</button>`,
+    `<button type="button" class="btn" data-action="set-end" data-store-id="${escapeHtml(id)}"${endDisabled}>Đặt làm điểm kết thúc</button>`,
+    '</div>',
+    '</div>',
+    '</div>',
+  ].join('');
+}
+
+/**
+ * Cập nhật nhanh dòng khoảng cách đường bộ trong Popup đang mở (không đóng/mở lại Popup).
+ * @param {string} storeId Mã nhà sách
+ * @param {{ status: 'none'|'loading'|'ready'|'error', km?: number, legIndex?: number, cumulativeKm?: number }} distance
+ */
+export function refreshPopupDistance(storeId, distance) {
+  if (!mapInstance || !storeId) return;
+  const root = mapInstance.getContainer();
+  const safeId = typeof CSS !== 'undefined' && typeof CSS.escape === 'function'
+    ? CSS.escape(storeId)
+    : storeId;
+  const target = root.querySelector(`[data-popup-store-id="${safeId}"] [data-role="popup-distance"]`);
+  if (target) {
+    target.textContent = formatDistanceText(distance);
+  }
+}
 
 const densityFmt = new Intl.NumberFormat('vi-VN', {
   minimumFractionDigits: 2,
@@ -141,6 +276,7 @@ let mapInstance = null;
 let choroplethLayer = null;
 let markerLayer = null;
 let legendControl = null;
+let popupActionHandler = null;
 const layerVisibility = { choropleth: true, markers: true, heatmap: false };
 
 function toBrandId(name) {
@@ -189,6 +325,15 @@ export function initMap(containerId = 'map') {
     attribution: OSM_ATTRIBUTION,
     maxZoom: 19,
   }).addTo(map);
+
+  // Delegation duy nhất cho 3 nút trong Popup (không dùng onclick nội tuyến)
+  map.getContainer().addEventListener('click', (ev) => {
+    const btn = ev.target?.closest?.('[data-action][data-store-id]');
+    if (!btn || btn.disabled) return;
+    if (typeof popupActionHandler === 'function') {
+      popupActionHandler(btn.dataset.action, btn.dataset.storeId);
+    }
+  });
 
   mapInstance = map;
   return map;
@@ -301,6 +446,9 @@ export function renderMarkers(stores, ctx = {}) {
 
   const brandCatalog = ctx.brandCatalog ?? [];
   const selectedIds = ctx.selectedIds ?? null;
+  if (typeof ctx.onAction === 'function') {
+    popupActionHandler = ctx.onAction;
+  }
 
   for (const store of stores ?? []) {
     const coords = store?.geometry?.coordinates;
@@ -319,9 +467,23 @@ export function renderMarkers(stores, ctx = {}) {
       fillOpacity: MARKER_STYLE.fillOpacity,
     });
 
-    // Tooltip nhẹ tạm thời; Popup đầy đủ với escapeHtml & 3 nút sẽ nối ở P3-T2
     const safeName = escapeHtml(props.name ?? 'Nhà sách (chưa rõ tên)');
     marker.bindTooltip(safeName, { direction: 'top', className: 'choro-tooltip' });
+    marker.bindPopup(
+      () => {
+        const distance = typeof ctx.getDistance === 'function'
+          ? ctx.getDistance(props.id)
+          : { status: ctx.startKey ? 'loading' : 'none' };
+        return buildPopupHtml(store, {
+          brandCatalog,
+          isStop: Boolean(selectedIds && selectedIds.has(props.id)),
+          isStart: Boolean(ctx.startId && ctx.startId === props.id),
+          isEnd: Boolean(ctx.endId && ctx.endId === props.id),
+          distance,
+        });
+      },
+      { maxWidth: 300, className: 'br-popup' }
+    );
     marker.addTo(markerLayer);
   }
 

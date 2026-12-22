@@ -552,6 +552,102 @@ select {
   padding: var(--space-1) var(--space-2);
 }
 
+/* ───────── Popup nhà sách ───────── */
+.br-popup .leaflet-popup-content {
+  margin: var(--space-3);
+  width: auto;
+  max-width: min(300px, 80vw);
+  font-family: var(--font-sans);
+  color: var(--color-text);
+}
+
+.popup {
+  font-size: var(--font-size-sm);
+  line-height: 1.45;
+}
+
+.popup__title {
+  margin: 0 0 var(--space-1);
+  font-size: var(--font-size-base);
+  font-weight: 700;
+}
+
+.popup__brand {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  padding: 2px var(--space-2);
+  border-radius: var(--radius-pill);
+  background: var(--color-surface-muted);
+  font-size: var(--font-size-xs);
+  font-weight: 600;
+  margin-bottom: var(--space-2);
+}
+
+.popup__brand-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+.popup__meta {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  padding: var(--space-2) 0;
+  border-top: 1px solid var(--color-border);
+  border-bottom: 1px solid var(--color-border);
+  font-size: var(--font-size-xs);
+}
+
+.popup__hours-note {
+  margin-top: 2px;
+  color: var(--color-text-muted);
+}
+
+.badge {
+  display: inline-block;
+  padding: 1px var(--space-2);
+  border-radius: var(--radius-pill);
+  font-size: var(--font-size-xs);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.badge--open {
+  background: var(--color-success-bg);
+  color: var(--color-success);
+}
+
+.badge--closed {
+  background: var(--color-danger-bg);
+  color: var(--color-danger);
+}
+
+.badge--unknown {
+  background: var(--color-neutral-bg);
+  color: var(--color-neutral-text);
+}
+
+.popup__actions {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  margin-top: var(--space-2);
+}
+
+.popup__actions-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--space-1);
+}
+
+.popup__actions .btn {
+  font-size: var(--font-size-xs);
+  padding: var(--space-1) var(--space-2);
+}
+
 /* ───────── Responsive (UI_UX_SPEC.md §9) ───────── */
 @media (max-width: 1023px) {
   .sidebar {
