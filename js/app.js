@@ -7,7 +7,14 @@ import { DATA_URLS, UI_MESSAGES } from './config.js';
 import { loadAll } from './dataLoader.js';
 import { assignUnits, countByUnit, classBreaks } from './spatialAnalysis.js';
 import { initMap, renderChoropleth, fitToUnit, resetMapView } from './mapLayers.js';
-import { initUI, renderFilters, renderStoreList, showMessage, setLoading } from './uiController.js';
+import {
+  initUI,
+  renderFilters,
+  renderStoreList,
+  renderDataBanners,
+  showMessage,
+  setLoading,
+} from './uiController.js';
 
 const state = {
   data: { districts: null, stores: [], issues: [], brandCatalog: [] },
@@ -96,6 +103,19 @@ export async function init() {
     state.data.issues = issues;
     state.derived.assignment = assignUnits(stores, districts);
     recomputeAndRender(false);
+
+    // Đếm bản ghi sample_mock, bản ghi bị loại (lỗi nặng) và điểm ngoài ranh giới (UI-04/05/19)
+    const hasSampleMock = stores.some((s) => s?.properties?.data_status === 'sample_mock');
+    const skippedIds = new Set(
+      (issues ?? [])
+        .filter((i) => i.level === 'error' && i.code !== 'INVALID_FC')
+        .map((i) => i.id)
+    );
+    renderDataBanners({
+      hasSampleMock,
+      skippedCount: skippedIds.size,
+      outsideCount: state.derived.outside,
+    });
   } catch (err) {
     console.error('[BookRouteHN] Lỗi nạp dữ liệu:', err);
     showMessage('error', err.message || 'Không tải được dữ liệu bản đồ. Hãy thử tải lại trang.');

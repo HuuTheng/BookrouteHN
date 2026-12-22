@@ -132,6 +132,39 @@ export function renderStoreList(stores, state = {}) {
 }
 
 /**
+ * Cập nhật các banner cố định về tình trạng dữ liệu (UI-04, UI-05, UI-19).
+ * Không hiển thị nhãn độ tin cậy verified/unverified (FR-D4).
+ * Banner "Đang dùng dữ liệu mẫu" tự mất khi hasSampleMock = false.
+ * @param {{ hasSampleMock?: boolean, skippedCount?: number, outsideCount?: number }} [info]
+ */
+export function renderDataBanners(info = {}) {
+  const region = document.getElementById('bannerRegion');
+  if (!region) return;
+
+  // Chỉ xóa các banner dữ liệu cũ để không đụng thông báo lỗi môi trường khác
+  region.querySelectorAll('[data-banner-kind="data"]').forEach((node) => node.remove());
+
+  const appendDataBanner = (text, extraClass = '') => {
+    const el = document.createElement('div');
+    el.className = `banner banner--warn${extraClass ? ` ${extraClass}` : ''}`;
+    el.dataset.bannerKind = 'data';
+    el.setAttribute('role', 'status');
+    el.textContent = text;
+    region.appendChild(el);
+  };
+
+  if (info.hasSampleMock) {
+    appendDataBanner('Đang dùng dữ liệu mẫu', 'banner--sample');
+  }
+  if ((info.skippedCount ?? 0) > 0) {
+    appendDataBanner(`${info.skippedCount} nhà sách bị bỏ qua vì dữ liệu chưa hợp lệ (xem Console).`);
+  }
+  if ((info.outsideCount ?? 0) > 0) {
+    appendDataBanner(`${info.outsideCount} nhà sách nằm ngoài ranh giới đã nạp và không được tính vào thống kê phường/xã.`);
+  }
+}
+
+/**
  * Hiện thông báo ở vùng banner cố định của sidebar (dùng textContent để chống XSS).
  * @param {'info'|'warn'|'error'|'success'} kind Loại thông báo
  * @param {string} text Nội dung tiếng Việt

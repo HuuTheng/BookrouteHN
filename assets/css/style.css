@@ -115,12 +115,21 @@ select {
   flex-shrink: 0;
 }
 
+.sidebar__banners:not(:empty) {
+  padding-bottom: var(--space-2);
+  border-bottom: 1px solid var(--color-border);
+}
+
 .banner {
   margin-top: var(--space-2);
   padding: var(--space-2) var(--space-3);
   border-radius: var(--radius-sm);
   font-size: var(--font-size-sm);
   border: 1px solid transparent;
+}
+
+.banner--sample {
+  font-weight: 600;
 }
 
 .banner--warn {

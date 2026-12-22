@@ -138,7 +138,7 @@
 - **DoD:** `TC-UI-03/09` PASS; các đơn vị khác **không** về 0; UI-07 khi rỗng.
 - **Phụ thuộc:** P2-T4
 
-### [P2-T6] Banner dữ liệu mẫu & thông báo vấn đề dữ liệu — [ ]
+### [P2-T6] Banner dữ liệu mẫu & thông báo vấn đề dữ liệu — [x]
 - **Mục tiêu:** FR-D2, UI-04/05/19.
 - **File tác động:** `js/uiController.js`, `js/app.js`, `assets/css/style.css`
 - **DoD:** `TC-UI-10` PASS; banner tự mất khi không còn `sample_mock`; **không** hiển thị nhãn đúng/sai dữ liệu (FR-D4).
