@@ -3,13 +3,14 @@
  * Kiểm tra môi trường chạy (file://, thư viện vendor) và khởi tạo bản đồ nền.
  */
 
-import { DATA_URLS, UI_MESSAGES } from './config.js';
+import { DATA_URLS, HEATMAP_DEFAULT, UI_MESSAGES } from './config.js';
 import { loadAll, buildBrandCatalog, resolveBrandId } from './dataLoader.js';
 import { assignUnits, countByUnit, densityByUnit, classBreaks, foldVietnamese } from './spatialAnalysis.js';
 import {
   initMap,
   renderChoropleth,
   renderMarkers,
+  renderHeatmap,
   setLayerVisibility,
   fitToUnit,
   resetMapView,
@@ -31,6 +32,7 @@ const state = {
   ui: {
     layers: { choropleth: true, markers: true, heatmap: false },
     choroplethMode: 'count',
+    heatmap: { ...HEATMAP_DEFAULT },
   },
 };
 
@@ -75,6 +77,7 @@ function recomputeAndRender(shouldFit = false) {
   renderChoropleth(districts, valuesForMap, breaks, mode, handleUnitClick, {
     selectedUnitId,
   });
+  renderHeatmap(state.derived.visibleStores, state.ui.heatmap);
   renderMarkers(state.derived.visibleStores, { brandCatalog });
   setChoroplethModeUI(mode);
   renderFilters(brandCatalog, districts.features, counts, selectedUnitId, state.filters.brandIds);
@@ -132,6 +135,11 @@ function handleLayerToggle(layerName, isVisible) {
   setLayerVisibility(layerName, isVisible);
 }
 
+function handleHeatmapOptionsChange(options) {
+  state.ui.heatmap = { ...state.ui.heatmap, ...options };
+  renderHeatmap(state.derived.visibleStores, state.ui.heatmap);
+}
+
 /**
  * Khởi động ứng dụng: kiểm tra môi trường, nạp dữ liệu GeoJSON và gắn tương tác lọc phường/xã.
  */
@@ -142,6 +150,7 @@ export async function init() {
     onResetFilters: handleResetFilters,
     onChoroplethModeChange: handleChoroplethModeChange,
     onLayerToggle: handleLayerToggle,
+    onHeatmapOptionsChange: handleHeatmapOptionsChange,
   });
 
   if (window.location.protocol === 'file:') {

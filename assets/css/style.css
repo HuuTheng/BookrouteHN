@@ -343,6 +343,17 @@ select {
   width: 100%;
 }
 
+.heatmap-controls__note {
+  margin: var(--space-1) 0 0;
+  color: var(--color-text-muted);
+  line-height: 1.4;
+}
+
+/* Cho phép click/hover xuyên qua canvas Heatmap xuống ranh giới phường/xã */
+.leaflet-heatmap-layer {
+  pointer-events: none;
+}
+
 /* Chọn Start / End & danh sách */
 .route-point {
   display: flex;

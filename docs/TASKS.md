@@ -172,7 +172,7 @@
 - **DoD:** `TC-UI-04` PASS; "Đặt lại bộ lọc" hoạt động. *(Heatmap hoàn thiện ở P3-T4)*
 - **Phụ thuộc:** P3-T1
 
-### [P3-T4] Heatmap + công tắc + thanh trượt — [ ]
+### [P3-T4] Heatmap + công tắc + thanh trượt — [x]
 - **Mục tiêu:** FR-M6.
 - **File tác động:** `js/mapLayers.js`, `js/uiController.js`, `js/app.js`, `js/config.js`, `assets/css/style.css`
 - **DoD:** `TC-UI-08` PASS; dữ liệu `[lat, lng, cường độ]`; 0 điểm không lỗi; đồng bộ bộ lọc; giảm độ mờ choropleth khi bật.

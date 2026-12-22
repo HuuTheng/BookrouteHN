@@ -54,6 +54,12 @@ export const HEATMAP_DEFAULT = {
   blur: 15,
   maxZoom: 17,
   minOpacity: 0.35,
+  gradient: { 0.2: '#fee08b', 0.5: '#fdae61', 0.8: '#f46d43', 1.0: '#d73027' },
+};
+
+export const CHOROPLETH_OPACITY = {
+  default: 0.65,
+  withHeatmap: 0.35,
 };
 
 // Thứ tự lớp bản đồ (z-index theo docs/ARCHITECTURE.md §7)

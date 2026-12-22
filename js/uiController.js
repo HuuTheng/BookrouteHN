@@ -81,13 +81,57 @@ export function initUI(handlers = {}) {
     ['toggleMarkers', 'markers'],
     ['toggleHeatmap', 'heatmap'],
   ];
+  const heatmapControls = document.getElementById('heatmapControls');
   for (const [elId, layerName] of toggleMap) {
     const checkbox = document.getElementById(elId);
     if (!checkbox) continue;
     checkbox.addEventListener('change', () => {
+      if (layerName === 'heatmap' && heatmapControls) {
+        heatmapControls.classList.toggle('is-hidden', !checkbox.checked);
+      }
       if (typeof handlers.onLayerToggle === 'function') {
         handlers.onLayerToggle(layerName, checkbox.checked);
       }
+    });
+  }
+
+  if (heatmapControls && !heatmapControls.querySelector('[data-role="heatmap-note"]')) {
+    const note = document.createElement('p');
+    note.className = 'heatmap-controls__note';
+    note.dataset.role = 'heatmap-note';
+    note.textContent = 'Heatmap thể hiện mật độ cục bộ, không phụ thuộc ranh giới hành chính.';
+    heatmapControls.appendChild(note);
+  }
+
+  // Thanh trượt bán kính / độ mờ heatmap có debounce nhẹ để kéo mượt
+  const radiusInput = document.getElementById('heatmapRadius');
+  const radiusVal = document.getElementById('heatmapRadiusVal');
+  const blurInput = document.getElementById('heatmapBlur');
+  const blurVal = document.getElementById('heatmapBlurVal');
+  let heatTimer = null;
+
+  const emitHeatmapOptions = () => {
+    clearTimeout(heatTimer);
+    heatTimer = setTimeout(() => {
+      if (typeof handlers.onHeatmapOptionsChange === 'function') {
+        handlers.onHeatmapOptionsChange({
+          radius: Number(radiusInput?.value ?? 25),
+          blur: Number(blurInput?.value ?? 15),
+        });
+      }
+    }, 120);
+  };
+
+  if (radiusInput) {
+    radiusInput.addEventListener('input', () => {
+      if (radiusVal) radiusVal.textContent = radiusInput.value;
+      emitHeatmapOptions();
+    });
+  }
+  if (blurInput) {
+    blurInput.addEventListener('input', () => {
+      if (blurVal) blurVal.textContent = blurInput.value;
+      emitHeatmapOptions();
     });
   }
 }

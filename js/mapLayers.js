@@ -11,6 +11,8 @@ import {
   MAP_PANES,
   BRAND_OTHER,
   MARKER_STYLE,
+  HEATMAP_DEFAULT,
+  CHOROPLETH_OPACITY,
 } from './config.js';
 import { classOf } from './spatialAnalysis.js';
 import { resolveBrandId } from './dataLoader.js';
@@ -276,6 +278,7 @@ function buildLegendElement(breaks, mode, palette) {
 let mapInstance = null;
 let choroplethLayer = null;
 let markerLayer = null;
+let heatLayer = null;
 let legendControl = null;
 let popupActionHandler = null;
 const layerVisibility = { choropleth: true, markers: true, heatmap: false };
@@ -364,7 +367,8 @@ export function renderChoropleth(
   const palette = getChoroPalette();
   const borderColor = readThemeVar('--color-text-muted', '#52606d');
   const hoverBorderColor = readThemeVar('--color-text', '#1f2933');
-  const fillOpacity = options.fillOpacity ?? 0.65;
+  const fillOpacity = options.fillOpacity
+    ?? (layerVisibility.heatmap ? CHOROPLETH_OPACITY.withHeatmap : CHOROPLETH_OPACITY.default);
   const selectedUnitId = options.selectedUnitId ?? null;
 
   const styleFeature = (feature) => {
@@ -488,7 +492,48 @@ export function renderMarkers(stores, ctx = {}) {
 }
 
 /**
- * Bật/tắt độc lập từng lớp bản đồ (choropleth kèm legend, marker nhà sách).
+ * Vẽ lớp Heatmap từ mảng nhà sách đang lọc (dữ liệu [lat, lng, cường độ]).
+ * Khi 0 điểm hoặc tắt lớp sẽ gỡ bỏ gọn gàng, không gây lỗi.
+ * @param {object[]} stores Mảng Feature Point nhà sách
+ * @param {{ radius?: number, blur?: number, maxZoom?: number, minOpacity?: number, gradient?: object }} [options]
+ */
+export function renderHeatmap(stores, options = {}) {
+  const L = window.L;
+  if (!L || !mapInstance || typeof L.heatLayer !== 'function') return;
+
+  const points = [];
+  for (const store of stores ?? []) {
+    const coords = store?.geometry?.coordinates;
+    if (!Array.isArray(coords) || coords.length < 2) continue;
+    const [lat, lng] = toLatLng(coords);
+    if (!Number.isFinite(lat) || !Number.isFinite(lng)) continue;
+    points.push([lat, lng, 1]);
+  }
+
+  if (heatLayer && mapInstance.hasLayer(heatLayer)) {
+    mapInstance.removeLayer(heatLayer);
+  }
+  heatLayer = null;
+
+  if (points.length === 0) return;
+
+  const cfg = {
+    radius: options.radius ?? HEATMAP_DEFAULT.radius,
+    blur: options.blur ?? HEATMAP_DEFAULT.blur,
+    maxZoom: options.maxZoom ?? HEATMAP_DEFAULT.maxZoom,
+    minOpacity: options.minOpacity ?? HEATMAP_DEFAULT.minOpacity,
+    gradient: options.gradient ?? HEATMAP_DEFAULT.gradient,
+  };
+  heatLayer = L.heatLayer(points, cfg);
+
+  if (layerVisibility.heatmap) {
+    heatLayer.addTo(mapInstance);
+  }
+}
+
+/**
+ * Bật/tắt độc lập từng lớp bản đồ (choropleth kèm legend, marker nhà sách, heatmap).
+ * Khi bật Heatmap tự động giảm fillOpacity của Choropleth để dễ quan sát.
  * @param {'choropleth'|'markers'|'heatmap'} layerName Tên lớp
  * @param {boolean} isVisible Trạng thái hiển thị
  */
@@ -511,6 +556,21 @@ export function setLayerVisibility(layerName, isVisible) {
       if (!mapInstance.hasLayer(markerLayer)) markerLayer.addTo(mapInstance);
     } else if (mapInstance.hasLayer(markerLayer)) {
       mapInstance.removeLayer(markerLayer);
+    }
+  }
+
+  if (layerName === 'heatmap') {
+    if (heatLayer) {
+      if (isVisible) {
+        if (!mapInstance.hasLayer(heatLayer)) heatLayer.addTo(mapInstance);
+      } else if (mapInstance.hasLayer(heatLayer)) {
+        mapInstance.removeLayer(heatLayer);
+      }
+    }
+    if (choroplethLayer) {
+      choroplethLayer.setStyle({
+        fillOpacity: isVisible ? CHOROPLETH_OPACITY.withHeatmap : CHOROPLETH_OPACITY.default,
+      });
     }
   }
 }
