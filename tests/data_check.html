@@ -136,7 +136,23 @@
       </table>
     </div>
 
-    <h2>3. Dữ liệu thử nội tuyến (trường hợp biên)</h2>
+    <h2>3. Kiểm thử thuật toán sắp thứ tự lộ trình (TC-ROUTE-08)</h2>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Mã test</th>
+            <th>Mức</th>
+            <th>Mục kiểm tra</th>
+            <th>Kết quả</th>
+            <th>Chi tiết</th>
+          </tr>
+        </thead>
+        <tbody id="routeResultsBody"></tbody>
+      </table>
+    </div>
+
+    <h2>4. Dữ liệu thử nội tuyến (trường hợp biên)</h2>
     <div class="table-wrap">
       <table>
         <thead>
@@ -164,6 +180,13 @@
       foldVietnamese,
       distanceKm,
     } from '../js/spatialAnalysis.js';
+    import {
+      routeCost,
+      exactOrder,
+      nearestNeighborOrder,
+      twoOptOrder,
+      orderStops,
+    } from '../js/routing.js';
 
     const DISTRICTS_URL = '../data/hanoi_districts.geojson';
     const STORES_URL = '../data/bookstores.geojson';
@@ -774,11 +797,67 @@
         errPct <= 1 && Number.isFinite(densMap.get('eq')) && densMap.get('zero') === null,
         `Diện tích 0,1°×0,1° = ${eqArea.toFixed(2)} km² (lệch ${errPct.toFixed(2)}%), mật độ diện tích 0 = ${String(densMap.get('zero'))}`);
 
+      // Kiểm thử thuật toán thứ tự lộ trình (TC-ROUTE-08 — ma trận giả lập, không gọi mạng)
+      const routeBody = document.getElementById('routeResultsBody');
+      const routeResults = [];
+      const addRoute = (code, level, title, ok, detail) => {
+        const status = ok ? 'PASS' : 'FAIL';
+        routeResults.push({ code, level, status });
+        appendResultRow(routeBody, [code, level, title, createBadge(status), detail]);
+      };
+
+      // (a) Điểm thẳng hàng: S=0, các điểm dừng ở x=3,1,4,2, E=5 → thứ tự tối ưu phải là 2,4,1,3
+      const linePos = [0, 3, 1, 4, 2, 5];
+      const lineMatrix = linePos.map((a) => linePos.map((b) => Math.abs(a - b)));
+      const lineOrder = orderStops(lineMatrix);
+      const okLine = JSON.stringify(lineOrder) === JSON.stringify([2, 4, 1, 3]);
+
+      // (b)(c) So sánh heuristic (NN + 2-opt) với vét cạn trên ma trận giả lập 8 điểm dừng (bất đối xứng nhẹ)
+      const pts8 = [
+        [0, 0], [8, 2], [2, 7], [6, 8], [1, 3], [9, 6], [4, 1], [7, 4], [3, 5], [10, 0],
+      ];
+      const asym8 = pts8.map((a, i) => pts8.map((b, j) => {
+        if (i === j) return 0;
+        const base = Math.hypot(a[0] - b[0], a[1] - b[1]);
+        // Làm bất đối xứng (đường một chiều giả lập)
+        return i < j ? base : base * 1.35;
+      }));
+      const opt8 = exactOrder(asym8);
+      const opt8Cost = routeCost(asym8, opt8);
+      const nn8 = nearestNeighborOrder(asym8);
+      const nn8Cost = routeCost(asym8, nn8);
+      const two8 = twoOptOrder(asym8, nn8);
+      const two8Cost = routeCost(asym8, two8);
+      const gapPct = ((two8Cost - opt8Cost) / opt8Cost) * 100;
+
+      // (d) Tất định
+      const repeatOrder = orderStops(asym8, { exactMaxStops: 4 });
+      const okDeterministic = JSON.stringify(repeatOrder) === JSON.stringify(two8);
+
+      // (e) S, E không đổi chỗ (kết quả chỉ chứa tập hoán vị {1..n})
+      const sortedCheck = [...lineOrder].sort((a, b) => a - b);
+      const okEndpoints = JSON.stringify(sortedCheck) === JSON.stringify([1, 2, 3, 4]);
+
+      // (f) Ma trận bất đối xứng mạnh: S→1→2→E (3) rẻ hơn nhiều S→2→1→E (101)
+      const asymSmall = [
+        [0, 1, 50, 99],
+        [50, 0, 1, 50],
+        [50, 50, 0, 1],
+        [99, 99, 99, 0],
+      ];
+      const asymOrder = orderStops(asymSmall);
+      const okAsym = JSON.stringify(asymOrder) === JSON.stringify([1, 2]);
+
+      addRoute('TC-ROUTE-08', 'M', 'orderStops: thẳng hàng, 2-opt ≤ NN, bất đối xứng, tất định, giữ S/E',
+        okLine && two8Cost <= nn8Cost + 1e-9 && okDeterministic && okEndpoints && okAsym,
+        `line=[${lineOrder.join(',')}] · n=8: exact=${opt8Cost.toFixed(2)}, NN=${nn8Cost.toFixed(2)}, 2-opt=${two8Cost.toFixed(2)} (lệch +${gapPct.toFixed(2)}%) · asym=[${asymOrder.join(',')}] · tất định=${okDeterministic}`);
+
       // Kiểm tra dữ liệu thử trường hợp biên
       const edgeCases = runEdgeCaseTests();
 
       const mandatoryFail = results.filter((r) => r.level === 'M' && r.status === 'FAIL').length;
       const spaFail = spaResults.filter((r) => r.status === 'FAIL').length;
+      const routeFail = routeResults.filter((r) => r.status === 'FAIL').length;
       const edgeFail = edgeCases.filter((c) => c.status === 'FAIL').length;
       const passCount = results.filter((r) => r.status === 'PASS').length;
       const warnCount = results.filter((r) => r.status === 'WARN').length;
@@ -786,16 +865,17 @@
       renderSummary([
         { label: 'TC-DATA PASS', value: `${passCount}/${results.length}` },
         { label: 'TC-SPA PASS', value: `${spaResults.length - spaFail}/${spaResults.length}` },
+        { label: 'TC-ROUTE-08', value: `${routeResults.length - routeFail}/${routeResults.length}` },
         { label: 'Cảnh báo (WARN)', value: String(warnCount) },
         { label: 'Dữ liệu thử biên', value: `${edgeCases.length - edgeFail}/${edgeCases.length}` },
       ]);
 
-      if (mandatoryFail === 0 && spaFail === 0 && edgeFail === 0) {
+      if (mandatoryFail === 0 && spaFail === 0 && routeFail === 0 && edgeFail === 0) {
         banner.className = 'banner banner--pass';
-        banner.textContent = 'PASS toàn bộ TC-DATA mức M, TC-SPA-01…07 và các bài thử trường hợp biên.';
+        banner.textContent = 'PASS toàn bộ TC-DATA mức M, TC-SPA-01…07, TC-ROUTE-08 và các bài thử trường hợp biên.';
       } else {
         banner.className = 'banner banner--error';
-        banner.textContent = `Có ${mandatoryFail} lỗi TC-DATA mức M, ${spaFail} lỗi TC-SPA và ${edgeFail} lỗi thử biên. Xem chi tiết bên dưới.`;
+        banner.textContent = `Có ${mandatoryFail} lỗi TC-DATA mức M, ${spaFail} lỗi TC-SPA, ${routeFail} lỗi TC-ROUTE và ${edgeFail} lỗi thử biên. Xem chi tiết bên dưới.`;
       }
     }
 

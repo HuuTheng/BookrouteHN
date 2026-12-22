@@ -200,7 +200,7 @@
 - **DoD:** giao diện chọn hoạt động; đổi bộ lọc dọn `stopIds` đúng (UI-18).
 - **Phụ thuộc:** P4-T1
 
-### [P4-T3] `orderStops` thuần trên ma trận (vét cạn + NN + 2-opt) — [ ]
+### [P4-T3] `orderStops` thuần trên ma trận (vét cạn + NN + 2-opt) — [x]
 - **Mục tiêu:** thuật toán thứ tự thuần, **không gọi mạng**, hỗ trợ ma trận bất đối xứng (`ROUTING_SPEC.md` §7).
 - **File tác động:** `js/routing.js`, `tests/data_check.html`
 - **DoD:** `TC-ROUTE-08` PASS (dùng ma trận giả lập); S/E cố định; tất định; ghi lại % chênh lệch heuristic so với vét cạn.
