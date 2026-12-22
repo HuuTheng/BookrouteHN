@@ -212,7 +212,7 @@
 - **DoD:** checklist *spike* ở `ROUTING_SPEC.md` §3 đã điền; chọn `motorcycle` hay `motor_scooter` (`TC-ROUTE-20`); `TC-ROUTE-14/15` PASS; **báo cáo kết quả spike cho chủ dự án trước khi làm tiếp**.
 - **Phụ thuộc:** P4-T3
 
-### [P4-T5] Ma trận đường bộ + `solveRoute` (chia chặng, khép kín, giới hạn) — [ ]
+### [P4-T5] Ma trận đường bộ + `solveRoute` (chia chặng, khép kín, giới hạn) — [x]
 - **Mục tiêu:** `buildDistanceMatrix` (chia khối hàng), `solveRoute` (chia chặng theo `maxLocationsPerRoute`), xử lý Start = End, loại trùng, `maxStops`.
 - **File tác động:** `js/routing.js`, `js/config.js`
 - **DoD:** `TC-ROUTE-02/03/04/05/06/07/09/13/16/18` PASS; giá trị `maxLocationsPerRoute`/`maxMatrixPairs` đã **kiểm chứng** và cập nhật tài liệu.

@@ -5,6 +5,7 @@
  */
 
 import { ROUTER, ROUTING } from './config.js';
+import { distanceKm } from './spatialAnalysis.js';
 
 const EPS = 1e-9;
 const PRIORITY_RANK = { high: 0, normal: 1, low: 2 };
@@ -461,4 +462,357 @@ export function orderStops(matrix, options = {}) {
   }
   const nn = nearestNeighborOrder(matrix);
   return twoOptOrder(matrix, nn, maxPasses);
+}
+
+const isValidCoord = (coords) =>
+  Array.isArray(coords) &&
+  coords.length >= 2 &&
+  Number.isFinite(coords[0]) &&
+  Number.isFinite(coords[1]) &&
+  Math.abs(coords[0]) <= 180 &&
+  Math.abs(coords[1]) <= 90;
+
+const toLatLng = ([lng, lat]) => [lat, lng];
+
+function makeValidationError(code, message) {
+  const err = new Error(message);
+  err.code = code;
+  return err;
+}
+
+function getStopId(stop) {
+  return stop?.properties?.id ?? stop?.id ?? null;
+}
+
+function getStopLabel(stop) {
+  return stop?.properties?.name ?? stop?.label ?? 'Nhà sách (chưa rõ tên)';
+}
+
+function getStopCoords(stop) {
+  return stop?.geometry?.coordinates ?? stop?.coords ?? null;
+}
+
+function isNearMeters(coordsA, coordsB, meters) {
+  return distanceKm(coordsA, coordsB) * 1000 < meters;
+}
+
+/**
+ * Xây dựng ma trận khoảng cách đường bộ (km) kích thước M × M bằng cách chia khối hàng
+ * sao cho mỗi yêu cầu thỏa sources × targets <= maxMatrixPairs.
+ * Ô không tìm được đường bộ (null) được gán Infinity.
+ * @param {[number, number][]} points Mảng tọa độ [lng, lat]
+ * @param {{ signal?: AbortSignal|null, maxMatrixPairs?: number, priority?: 'high'|'normal'|'low', costing?: string }} [options]
+ * @returns {Promise<number[][]|null>} Ma trận km đường bộ, hoặc null nếu gọi dịch vụ thất bại
+ */
+export async function buildDistanceMatrix(points, options = {}) {
+  if (!Array.isArray(points) || points.length === 0) return [];
+
+  const total = points.length;
+  const maxPairs = Math.max(1, options.maxMatrixPairs ?? ROUTER.maxMatrixPairs);
+  // Mỗi khối gửi k hàng × total cột sao cho k * total <= maxPairs
+  const rowsPerBlock = Math.max(1, Math.floor(maxPairs / total));
+  const matrix = Array.from({ length: total }, () => new Array(total).fill(Infinity));
+
+  for (let startRow = 0; startRow < total; startRow += rowsPerBlock) {
+    if (options.signal?.aborted) {
+      throw makeAbortError();
+    }
+    const sources = points.slice(startRow, startRow + rowsPerBlock);
+    try {
+      const block = await fetchMatrixBlock(sources, points, {
+        signal: options.signal ?? null,
+        priority: options.priority ?? 'normal',
+        costing: options.costing,
+      });
+      for (let r = 0; r < sources.length; r++) {
+        for (let c = 0; c < total; c++) {
+          const rowIndex = startRow + r;
+          if (rowIndex === c) {
+            matrix[rowIndex][c] = 0;
+            continue;
+          }
+          const cell = block?.[r]?.[c];
+          matrix[rowIndex][c] = cell && Number.isFinite(cell.km) ? cell.km : Infinity;
+        }
+      }
+    } catch (err) {
+      if (err?.code === 'ABORTED' || options.signal?.aborted) {
+        throw makeAbortError();
+      }
+      console.warn('[BookRouteHN] Không lấy được ma trận khoảng cách đường bộ:', err?.message ?? err);
+      return null;
+    }
+  }
+
+  return matrix;
+}
+
+/**
+ * Tạo kết quả dự phòng (fallback) chỉ nối thẳng nét đứt để người dùng xem hướng.
+ * Tuyệt đối không tính hoặc hiển thị khoảng cách/thời gian đường chim bay.
+ */
+function buildFallbackResult(sequence, orderedStops, isRoundTrip, warnings) {
+  const legs = [];
+  for (let i = 0; i < sequence.length - 1; i++) {
+    legs.push({
+      fromLabel: sequence[i].label,
+      toLabel: sequence[i + 1].label,
+      km: null,
+      minutes: null,
+    });
+  }
+  return {
+    mode: 'fallback',
+    algorithm: 'none',
+    isRoundTrip,
+    order: orderedStops,
+    legs,
+    totalKm: null,
+    totalMinutes: null,
+    geometryLatLng: sequence.map((pt) => toLatLng(pt.coords)),
+    warnings,
+  };
+}
+
+/**
+ * Chia dãy điểm thành các chặng liên tiếp có tối đa chunkSize điểm.
+ * Điểm cuối của chặng trước trùng điểm đầu của chặng sau để nối hình học liền mạch.
+ */
+function splitRouteChunks(sequence, chunkSize) {
+  const size = Math.max(2, chunkSize);
+  const chunks = [];
+  if (sequence.length <= size) {
+    chunks.push(sequence);
+    return chunks;
+  }
+  const step = size - 1;
+  for (let i = 0; i < sequence.length - 1; i += step) {
+    chunks.push(sequence.slice(i, i + size));
+    if (i + size >= sequence.length) break;
+  }
+  return chunks;
+}
+
+/**
+ * Chuẩn hóa danh sách điểm dừng: kiểm tra tọa độ, loại trùng Start/End và gộp điểm dừng trùng nhau.
+ */
+function normalizeRouteInput({ start, stops, end, duplicateMeters, maxStops }) {
+  if (!start || !end) {
+    throw makeValidationError('MISSING_START_END', 'Hãy chọn cả điểm bắt đầu và điểm kết thúc trước khi tìm đường.');
+  }
+  if (!isValidCoord(start.coords) || !isValidCoord(end.coords)) {
+    throw makeValidationError('INVALID_COORDS', 'Tọa độ điểm bắt đầu hoặc kết thúc không hợp lệ.');
+  }
+
+  const dupMeters = duplicateMeters ?? ROUTING.duplicateMeters;
+  const maxAllowed = maxStops ?? ROUTING.maxStops;
+  const warnings = [];
+  const isRoundTrip =
+    (start.type === 'store' && end.type === 'store' && start.id !== null && start.id === end.id) ||
+    isNearMeters(start.coords, end.coords, dupMeters);
+
+  const cleanStops = [];
+  for (const stop of stops ?? []) {
+    const coords = getStopCoords(stop);
+    const id = getStopId(stop);
+    const label = getStopLabel(stop);
+    if (!isValidCoord(coords)) {
+      throw makeValidationError('INVALID_COORDS', `Tọa độ của "${label}" không hợp lệ.`);
+    }
+
+    const dupStart =
+      (start.type === 'store' && id !== null && start.id === id) ||
+      isNearMeters(coords, start.coords, dupMeters);
+    const dupEnd =
+      (end.type === 'store' && id !== null && end.id === id) ||
+      isNearMeters(coords, end.coords, dupMeters);
+    if (dupStart || dupEnd) {
+      warnings.push(`${label} trùng điểm bắt đầu/kết thúc nên được bỏ qua.`);
+      continue;
+    }
+
+    const dupPrev = cleanStops.some((existing) => {
+      const prevId = getStopId(existing);
+      const prevCoords = getStopCoords(existing);
+      return (id !== null && prevId === id) || isNearMeters(coords, prevCoords, dupMeters);
+    });
+    if (dupPrev) {
+      warnings.push(`${label} bị trùng lặp nên chỉ giữ lại một điểm.`);
+      continue;
+    }
+
+    cleanStops.push(stop);
+  }
+
+  if (cleanStops.length === 0) {
+    throw makeValidationError('NO_STOPS', 'Hãy chọn ít nhất 1 nhà sách để đi qua.');
+  }
+  if (cleanStops.length > maxAllowed) {
+    throw makeValidationError(
+      'TOO_MANY_STOPS',
+      `Hiện có ${cleanStops.length} điểm dừng (vượt giới hạn ${maxAllowed}). Hãy thu hẹp bộ lọc.`
+    );
+  }
+
+  return { cleanStops, isRoundTrip, warnings };
+}
+
+/**
+ * Giải bài toán tìm lộ trình đường bộ xe máy từ Start → các nhà sách → End:
+ *  - Bước 0: kiểm tra hợp lệ, phát hiện khép kín (Start = End), loại trùng, kiểm giới hạn maxStops.
+ *  - Bước 1: dựng ma trận đường bộ (bỏ qua khi chỉ có 1 điểm dừng).
+ *  - Bước 2: sắp thứ tự bằng orderStops (vét cạn <= exactMaxStops, NN + 2-opt khi nhiều hơn).
+ *  - Bước 3: gọi /route theo từng chặng (<= maxLocationsPerRoute) và nối hình học không trùng điểm nối.
+ *  - Bước 4: fallback đường nối thẳng nét đứt (không số km/phút) nếu dịch vụ chỉ đường lỗi.
+ * @param {{
+ *   start: { type?: string, id?: string|null, label?: string, coords: [number, number] },
+ *   stops: object[],
+ *   end: { type?: string, id?: string|null, label?: string, coords: [number, number] },
+ *   signal?: AbortSignal|null,
+ *   maxLocationsPerRoute?: number,
+ *   maxMatrixPairs?: number,
+ *   maxStops?: number,
+ *   exactMaxStops?: number,
+ *   twoOptMaxPasses?: number,
+ *   duplicateMeters?: number
+ * }} params
+ * @returns {Promise<{
+ *   mode: 'road'|'fallback',
+ *   algorithm: 'single'|'exact'|'heuristic'|'none',
+ *   isRoundTrip: boolean,
+ *   order: object[],
+ *   legs: Array<{ fromLabel: string, toLabel: string, km: number|null, minutes: number|null }>,
+ *   totalKm: number|null,
+ *   totalMinutes: number|null,
+ *   geometryLatLng: [number, number][],
+ *   warnings: string[]
+ * }>}
+ */
+export async function solveRoute(params = {}) {
+  const {
+    start,
+    stops,
+    end,
+    signal = null,
+    maxLocationsPerRoute = ROUTER.maxLocationsPerRoute,
+    maxMatrixPairs = ROUTER.maxMatrixPairs,
+    maxStops = ROUTING.maxStops,
+    exactMaxStops = ROUTING.exactMaxStops,
+    twoOptMaxPasses = ROUTING.twoOptMaxPasses,
+    duplicateMeters = ROUTING.duplicateMeters,
+  } = params;
+
+  const { cleanStops, isRoundTrip, warnings } = normalizeRouteInput({
+    start,
+    stops,
+    end,
+    duplicateMeters,
+    maxStops,
+  });
+
+  const buildSequence = (orderedStops) => [
+    { label: start.label || 'Điểm bắt đầu', coords: start.coords },
+    ...orderedStops.map((stop) => ({ label: getStopLabel(stop), coords: getStopCoords(stop) })),
+    {
+      label: isRoundTrip ? (start.label || 'Điểm bắt đầu') : (end.label || 'Điểm kết thúc'),
+      coords: isRoundTrip ? start.coords : end.coords,
+    },
+  ];
+
+  // Bước 1 & 2: dựng ma trận đường bộ và sắp thứ tự (n = 1 không cần ma trận)
+  let orderedStops = cleanStops;
+  let algorithm = 'single';
+
+  if (cleanStops.length >= 2) {
+    const matrixPoints = [
+      start.coords,
+      ...cleanStops.map((s) => getStopCoords(s)),
+      isRoundTrip ? start.coords : end.coords,
+    ];
+    const matrix = await buildDistanceMatrix(matrixPoints, {
+      signal,
+      maxMatrixPairs,
+      priority: 'normal',
+    });
+
+    if (matrix === null) {
+      return buildFallbackResult(
+        buildSequence(cleanStops),
+        cleanStops,
+        isRoundTrip,
+        [
+          ...warnings,
+          'Không kết nối được dịch vụ chỉ đường nên chưa tính được đường đi thực tế. Đường nét đứt chỉ nối thẳng các điểm, KHÔNG phải đường đi thực tế.',
+        ]
+      );
+    }
+
+    const orderIndexes = orderStops(matrix, { exactMaxStops, twoOptMaxPasses });
+    orderedStops = orderIndexes.map((idx) => cleanStops[idx - 1]);
+    algorithm = cleanStops.length <= exactMaxStops ? 'exact' : 'heuristic';
+
+    if (!Number.isFinite(routeCost(matrix, orderIndexes))) {
+      warnings.push('Một số cặp điểm chưa tìm được đường bộ xe máy liên thông.');
+    }
+  }
+
+  // Bước 3: chia chặng và gọi /route
+  const sequence = buildSequence(orderedStops);
+  const chunks = splitRouteChunks(sequence, maxLocationsPerRoute);
+  const mergedLegs = [];
+  const mergedGeometry = [];
+  let totalKm = 0;
+  let totalMinutes = 0;
+
+  for (const chunk of chunks) {
+    if (signal?.aborted) {
+      throw makeAbortError();
+    }
+    try {
+      const chunkResult = await fetchRouteChunk(
+        chunk.map((pt) => pt.coords),
+        { signal, priority: 'high' }
+      );
+
+      for (let i = 0; i < chunkResult.legs.length; i++) {
+        const leg = chunkResult.legs[i];
+        mergedLegs.push({
+          fromLabel: chunk[i]?.label ?? '',
+          toLabel: chunk[i + 1]?.label ?? '',
+          km: leg.km,
+          minutes: leg.minutes,
+        });
+        totalKm += leg.km;
+        totalMinutes += leg.minutes;
+      }
+
+      // Bỏ điểm đầu trùng với điểm cuối của chặng trước để đường liền mạch
+      for (let i = 0; i < chunkResult.geometryLatLng.length; i++) {
+        if (i === 0 && mergedGeometry.length > 0) continue;
+        mergedGeometry.push(chunkResult.geometryLatLng[i]);
+      }
+    } catch (err) {
+      if (err?.code === 'ABORTED' || signal?.aborted) {
+        throw makeAbortError();
+      }
+      console.warn('[BookRouteHN] Lỗi khi lấy hình học lộ trình:', err?.message ?? err);
+      const extraWarning =
+        err?.code === 'NO_ROAD_NEAR'
+          ? 'Có điểm nằm ngoài đường xe máy đi được. Hãy thử bỏ hoặc dời điểm đó gần đường hơn.'
+          : 'Không kết nối được dịch vụ chỉ đường nên chưa tính được đường đi thực tế. Đường nét đứt chỉ nối thẳng các điểm, KHÔNG phải đường đi thực tế.';
+      return buildFallbackResult(sequence, orderedStops, isRoundTrip, [...warnings, extraWarning]);
+    }
+  }
+
+  return {
+    mode: 'road',
+    algorithm,
+    isRoundTrip,
+    order: orderedStops,
+    legs: mergedLegs,
+    totalKm,
+    totalMinutes,
+    geometryLatLng: mergedGeometry,
+    warnings,
+  };
 }
