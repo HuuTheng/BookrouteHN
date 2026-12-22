@@ -120,7 +120,23 @@
       </table>
     </div>
 
-    <h2>2. Dữ liệu thử nội tuyến (trường hợp biên)</h2>
+    <h2>2. Kiểm thử hàm phân tích không gian (TC-SPA-01…07)</h2>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Mã test</th>
+            <th>Mức</th>
+            <th>Mục kiểm tra</th>
+            <th>Kết quả</th>
+            <th>Chi tiết</th>
+          </tr>
+        </thead>
+        <tbody id="spaResultsBody"></tbody>
+      </table>
+    </div>
+
+    <h2>3. Dữ liệu thử nội tuyến (trường hợp biên)</h2>
     <div class="table-wrap">
       <table>
         <thead>
@@ -135,8 +151,19 @@
     </div>
   </div>
 
+  <script src="../assets/vendor/turf/turf.min.js"></script>
   <script type="module">
     import { normalizeStore, validateStores, buildBrandCatalog } from '../js/dataLoader.js';
+    import {
+      assignUnits,
+      countByUnit,
+      unitAreaKm2,
+      densityByUnit,
+      classBreaks,
+      classOf,
+      foldVietnamese,
+      distanceKm,
+    } from '../js/spatialAnalysis.js';
 
     const DISTRICTS_URL = '../data/hanoi_districts.geojson';
     const STORES_URL = '../data/bookstores.geojson';
@@ -149,16 +176,6 @@
     const VALID_STATUSES = new Set(['verified', 'unverified', 'sample_mock']);
     const EARTH_RADIUS_M = 6371008.8;
     const toRad = (deg) => (deg * Math.PI) / 180;
-
-    // Chuẩn hóa tiếng Việt để so khớp không phân biệt dấu (kể cả đ/Đ)
-    const foldVietnamese = (text) =>
-      String(text ?? '')
-        .normalize('NFD')
-        .replace(/[\u0300-\u036f]/g, '')
-        .replace(/đ/g, 'd')
-        .replace(/Đ/g, 'D')
-        .toLowerCase()
-        .trim();
 
     // Khoảng cách trắc địa Haversine (mét) — CHỈ DÙNG NỘI BỘ trong test
     function haversineMeters(a, b) {
@@ -590,7 +607,7 @@
       add('TC-DATA-10', 'M', 'open_time/close_time đúng null hoặc HH:mm (close ≤ 24:00)', badTimes.length === 0 ? 'PASS' : 'FAIL',
         badTimes.length === 0 ? '0 sai' : `${badTimes.length} sai`, badTimes);
 
-      // TC-DATA-11: Polygon đóng vòng, không rỗng, không tự cắt
+      // TC-DATA-11: Polygon đóng vòng, không rỗng, không tự cắt (dùng turf.kinks khi có Turf)
       const polyErrors = [];
       for (const df of distFeatures) {
         const g = df.geometry;
@@ -604,12 +621,20 @@
           const r = rings[rIdx];
           if (r.length < 4) polyErrors.push(`${id} ring ${rIdx}: ít hơn 4 điểm`);
           else if (r[0][0] !== r[r.length - 1][0] || r[0][1] !== r[r.length - 1][1]) polyErrors.push(`${id} ring ${rIdx}: chưa đóng vòng`);
-          const kinks = countRingSelfIntersections(r);
-          if (kinks > 0) polyErrors.push(`${id} ring ${rIdx}: ${kinks} giao cắt tự thân`);
+          if (!window.turf) {
+            const kinks = countRingSelfIntersections(r);
+            if (kinks > 0) polyErrors.push(`${id} ring ${rIdx}: ${kinks} giao cắt tự thân`);
+          }
+        }
+        if (window.turf) {
+          const kinksFc = window.turf.kinks(df);
+          if (kinksFc.features.length > 0) {
+            polyErrors.push(`${id}: turf.kinks phát hiện ${kinksFc.features.length} điểm tự cắt`);
+          }
         }
       }
       add('TC-DATA-11', 'M', 'Polygon hợp lệ: đóng vòng, không tự cắt, không rỗng', polyErrors.length === 0 ? 'PASS' : 'FAIL',
-        polyErrors.length === 0 ? `0 lỗi trên ${distFeatures.length} đơn vị` : `${polyErrors.length} lỗi`, polyErrors);
+        polyErrors.length === 0 ? `0 lỗi trên ${distFeatures.length} đơn vị${window.turf ? ' (turf.kinks)' : ''}` : `${polyErrors.length} lỗi`, polyErrors);
 
       // TC-DATA-12: kích thước file ranh giới <= ~2 MB
       const sizeMb = districtsBytes / 1024 / 1024;
@@ -659,27 +684,118 @@
       add('TC-DATA-15', 'M', 'Đúng 126 đơn vị, district_id duy nhất, đủ tên', ok15 ? 'PASS' : 'FAIL',
         `${distFeatures.length} Feature (${phuong} phường + ${xa} xã), ${dIds.size} id duy nhất`, dIssues);
 
+      // Kiểm thử hàm phân tích không gian (TC-SPA-01..07)
+      const spaBody = document.getElementById('spaResultsBody');
+      const spaResults = [];
+      const addSpa = (code, level, title, ok, detail) => {
+        const status = ok ? 'PASS' : 'FAIL';
+        spaResults.push({ code, level, status });
+        appendResultRow(spaBody, [code, level, title, createBadge(status), detail]);
+      };
+
+      // TC-SPA-01: Bất biến tổng trên dữ liệu thật
+      const realAssign = assignUnits(rawStores, districtsFc);
+      const { counts: realCounts, outside: realOutside } = countByUnit(rawStores, realAssign, districtsFc);
+      const sumCounts = [...realCounts.values()].reduce((s, n) => s + n, 0);
+      addSpa('TC-SPA-01', 'M', 'Bất biến tổng: Σ đơn vị + ngoài ranh giới = tổng nhà sách',
+        sumCounts + realOutside === rawStores.length,
+        `${sumCounts} + ${realOutside} = ${sumCounts + realOutside} (tổng dữ liệu: ${rawStores.length})`);
+
+      // TC-SPA-02: Điểm trên biên chung 2 hình vuông (ưu tiên đơn vị lớn hơn, không đếm trùng)
+      const sqSmall = { type: 'Feature', properties: { district_id: 'sq_small' }, geometry: { type: 'Polygon', coordinates: [[[0, 0], [1, 0], [1, 1], [0, 1], [0, 0]]] } };
+      const sqBig = { type: 'Feature', properties: { district_id: 'sq_big' }, geometry: { type: 'Polygon', coordinates: [[[1, 0], [3, 0], [3, 2], [1, 2], [1, 0]]] } };
+      const twoSquares = { type: 'FeatureCollection', features: [sqSmall, sqBig] };
+      const borderPt = [{ type: 'Feature', properties: { id: 'p_edge' }, geometry: { type: 'Point', coordinates: [1, 0.5] } }];
+      const borderAssign = assignUnits(borderPt, twoSquares);
+      const borderCount = countByUnit(borderPt, borderAssign, twoSquares);
+      const borderTotal = [...borderCount.counts.values()].reduce((s, n) => s + n, 0);
+      addSpa('TC-SPA-02', 'M', 'Không đếm trùng điểm trên cạnh chung (ưu tiên đơn vị lớn hơn)',
+        borderAssign.get('p_edge') === 'sq_big' && borderTotal === 1 && borderCount.outside === 0,
+        `Gán cho "${borderAssign.get('p_edge')}", tổng đếm = ${borderTotal}`);
+
+      // TC-SPA-03: Điểm ngoài mọi đơn vị
+      const farPt = [{ type: 'Feature', properties: { id: 'p_far' }, geometry: { type: 'Point', coordinates: [120, 10] } }];
+      const farAssign = assignUnits(farPt, districtsFc);
+      const farCount = countByUnit(farPt, farAssign, districtsFc);
+      addSpa('TC-SPA-03', 'M', 'Điểm ngoài mọi đơn vị tính vào "ngoài ranh giới"',
+        farAssign.get('p_far') === null && farCount.outside === 1,
+        `assign=${String(farAssign.get('p_far'))}, outside=${farCount.outside}`);
+
+      // TC-SPA-04: Hàm distanceKm nội bộ
+      const d01 = distanceKm([0, 0], [0, 1]);
+      const d10 = distanceKm([0, 1], [0, 0]);
+      const dSame = distanceKm([105.85, 21.02], [105.85, 21.02]);
+      addSpa('TC-SPA-04', 'M', 'Hàm khoảng cách trắc địa nội bộ (Haversine)',
+        Math.abs(d01 - 111.19) <= 0.05 && Math.abs(d01 - d10) < 1e-9 && dSame === 0,
+        `d([0,0],[0,1])=${d01.toFixed(4)} km; d(p,p)=${dSame}; đối xứng=${Math.abs(d01 - d10) < 1e-9}`);
+
+      // TC-SPA-05: MultiPolygon (điểm nằm ở mảnh thứ 2)
+      const multiFeat = {
+        type: 'Feature',
+        properties: { district_id: 'mp_1' },
+        geometry: {
+          type: 'MultiPolygon',
+          coordinates: [
+            [[[0, 0], [1, 0], [1, 1], [0, 1], [0, 0]]],
+            [[[5, 5], [6, 5], [6, 6], [5, 6], [5, 5]]],
+          ],
+        },
+      };
+      const mpAssign = assignUnits(
+        [{ type: 'Feature', properties: { id: 'p_mp' }, geometry: { type: 'Point', coordinates: [5.5, 5.5] } }],
+        { type: 'FeatureCollection', features: [multiFeat] }
+      );
+      addSpa('TC-SPA-05', 'M', 'MultiPolygon gán đúng điểm ở mảnh thứ 2',
+        mpAssign.get('p_mp') === 'mp_1',
+        `Kết quả gán: "${mpAssign.get('p_mp')}"`);
+
+      // TC-SPA-06: classBreaks / classOf trường hợp biên
+      const bZero = classBreaks([0, 0, 0]);
+      const bOne = classBreaks([0, 5, 5, 5]);
+      const bDup = classBreaks([1, 1, 2, 2, 2]);
+      const bSingle = classBreaks([7]);
+      const isStrictAsc = (arr) => arr.every((v, i) => Number.isFinite(v) && (i === 0 || v > arr[i - 1]));
+      const ok06 = bZero.length === 0 && classOf(0, bZero) === 0
+        && bOne.length === 1 && classOf(5, bOne) === 1
+        && isStrictAsc(bDup) && isStrictAsc(bSingle)
+        && classOf(0, bDup) === 0 && classOf(2, bDup) >= 1
+        && foldVietnamese('Đường Láng') === 'duong lang';
+      addSpa('TC-SPA-06', 'M', 'classBreaks/classOf các trường hợp biên (+ foldVietnamese)',
+        ok06,
+        `all0=${JSON.stringify(bZero)}, oneVal=${JSON.stringify(bOne)}, dup=${JSON.stringify(bDup.map((n) => Number(n.toFixed(2))))}, single=${JSON.stringify(bSingle)}`);
+
+      // TC-SPA-07: Diện tích & mật độ (hình vuông 0,1°×0,1° tại xích đạo ≈ 123,9 km²)
+      const eqSq = { type: 'Feature', properties: { district_id: 'eq' }, geometry: { type: 'Polygon', coordinates: [[[0, 0], [0.1, 0], [0.1, 0.1], [0, 0.1], [0, 0]]] } };
+      const eqArea = unitAreaKm2(eqSq);
+      const zeroAreaFeat = { type: 'Feature', properties: { district_id: 'zero' }, geometry: null };
+      const densMap = densityByUnit(new Map([['eq', 10], ['zero', 5]]), { type: 'FeatureCollection', features: [eqSq, zeroAreaFeat] });
+      const errPct = Math.abs(eqArea - 123.9) / 123.9 * 100;
+      addSpa('TC-SPA-07', 'M', 'unitAreaKm2 & densityByUnit (xử lý diện tích 0/thiếu)',
+        errPct <= 1 && Number.isFinite(densMap.get('eq')) && densMap.get('zero') === null,
+        `Diện tích 0,1°×0,1° = ${eqArea.toFixed(2)} km² (lệch ${errPct.toFixed(2)}%), mật độ diện tích 0 = ${String(densMap.get('zero'))}`);
+
       // Kiểm tra dữ liệu thử trường hợp biên
       const edgeCases = runEdgeCaseTests();
 
       const mandatoryFail = results.filter((r) => r.level === 'M' && r.status === 'FAIL').length;
+      const spaFail = spaResults.filter((r) => r.status === 'FAIL').length;
       const edgeFail = edgeCases.filter((c) => c.status === 'FAIL').length;
       const passCount = results.filter((r) => r.status === 'PASS').length;
       const warnCount = results.filter((r) => r.status === 'WARN').length;
 
       renderSummary([
         { label: 'TC-DATA PASS', value: `${passCount}/${results.length}` },
-        { label: 'Mức M FAIL', value: String(mandatoryFail) },
+        { label: 'TC-SPA PASS', value: `${spaResults.length - spaFail}/${spaResults.length}` },
         { label: 'Cảnh báo (WARN)', value: String(warnCount) },
         { label: 'Dữ liệu thử biên', value: `${edgeCases.length - edgeFail}/${edgeCases.length}` },
       ]);
 
-      if (mandatoryFail === 0 && edgeFail === 0) {
+      if (mandatoryFail === 0 && spaFail === 0 && edgeFail === 0) {
         banner.className = 'banner banner--pass';
-        banner.textContent = 'Đạt Gate Phase 1: toàn bộ TC-DATA mức M và các bài thử trường hợp biên đều PASS.';
+        banner.textContent = 'PASS toàn bộ TC-DATA mức M, TC-SPA-01…07 và các bài thử trường hợp biên.';
       } else {
         banner.className = 'banner banner--error';
-        banner.textContent = `Có ${mandatoryFail} lỗi TC-DATA mức M và ${edgeFail} lỗi thử biên. Hãy xem chi tiết trong bảng bên dưới.`;
+        banner.textContent = `Có ${mandatoryFail} lỗi TC-DATA mức M, ${spaFail} lỗi TC-SPA và ${edgeFail} lỗi thử biên. Xem chi tiết bên dưới.`;
       }
     }
 

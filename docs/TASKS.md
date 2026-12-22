@@ -120,7 +120,7 @@
 - **DoD:** thư viện chạy từ máy (Leaflet `images/` cạnh `leaflet.css`); bản đồ hiện tại tâm Hà Nội; dòng bản quyền OSM hiển thị; mở bằng `file://` thấy UI-02; ghi phiên bản vào README; `TC-ENV-01`, `TC-ENV-09` PASS.
 - **Phụ thuộc:** P2-T1
 
-### [P2-T3] `spatialAnalysis.js`: gán đơn vị, đếm, diện tích, phân cấp — [ ]
+### [P2-T3] `spatialAnalysis.js`: gán đơn vị, đếm, diện tích, phân cấp — [x]
 - **Mục tiêu:** `assignUnits` (first-match-wins), `countByUnit`, `unitAreaKm2`, `densityByUnit`, `classBreaks`, `classOf`, `foldVietnamese`, `distanceKm` (nội bộ).
 - **File tác động:** `js/spatialAnalysis.js`, `tests/data_check.html`
 - **DoD:** `TC-SPA-01…07` PASS; công thức có comment tiếng Việt; không đụng DOM/Leaflet; `distanceKm` không được dùng cho số liệu hiển thị.
