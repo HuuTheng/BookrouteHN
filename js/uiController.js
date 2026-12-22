@@ -144,6 +144,33 @@ export function initUI(handlers = {}) {
     swapBtn.addEventListener('click', () => handlers.onSwapStartEnd?.());
   }
 
+  const roundTripCheckbox = document.getElementById('roundTripCheckbox');
+  if (roundTripCheckbox) {
+    roundTripCheckbox.addEventListener('change', () => {
+      handlers.onRoundTripToggle?.(roundTripCheckbox.checked);
+    });
+  }
+
+  document.querySelectorAll('input[name="routeMode"]').forEach((radio) => {
+    radio.addEventListener('change', () => {
+      if (radio.checked) handlers.onRouteModeChange?.(radio.value);
+    });
+  });
+
+  const routeStopList = document.getElementById('routeStopList');
+  if (routeStopList) {
+    routeStopList.addEventListener('change', (ev) => {
+      const input = ev.target;
+      if (!input || input.tagName !== 'INPUT' || !input.dataset.stopId) return;
+      handlers.onStopToggle?.(input.dataset.stopId, input.checked);
+    });
+  }
+
+  const clearRouteBtn = document.getElementById('clearRouteBtn');
+  if (clearRouteBtn) {
+    clearRouteBtn.addEventListener('click', () => handlers.onClearRoute?.());
+  }
+
   // Phím Esc hủy chế độ chọn điểm trên bản đồ
   document.addEventListener('keydown', (ev) => {
     if (ev.key === 'Escape') {
@@ -343,12 +370,9 @@ export function renderFilters(
 export function renderStoreList(stores, state = {}) {
   const countEl = document.getElementById('storeCountLabel');
   const listEl = document.getElementById('storeList');
-  const routeAllCountEl = document.getElementById('routeAllCount');
-  const routeStopListEl = document.getElementById('routeStopList');
   const items = stores ?? [];
 
   if (countEl) countEl.textContent = `${items.length} nhà sách`;
-  if (routeAllCountEl) routeAllCountEl.textContent = String(items.length);
 
   const resetBtn = document.getElementById('resetFiltersBtn');
   const unitId = state?.filters?.unitId ?? null;
@@ -403,25 +427,6 @@ export function renderStoreList(stores, state = {}) {
       }
     }
   }
-
-  // Đồng bộ sơ bộ danh sách chọn tìm đường (checkbox/radio đầy đủ nối ở P4-T2)
-  if (routeStopListEl) {
-    routeStopListEl.replaceChildren();
-    if (items.length === 0) {
-      const li = document.createElement('li');
-      li.className = 'placeholder-note';
-      li.textContent = emptyMessage;
-      routeStopListEl.appendChild(li);
-    } else {
-      for (const store of items) {
-        const props = store?.properties ?? {};
-        const li = document.createElement('li');
-        li.className = 'placeholder-note';
-        li.textContent = props.name ?? 'Nhà sách (chưa rõ tên)';
-        routeStopListEl.appendChild(li);
-      }
-    }
-  }
 }
 
 /**
@@ -437,11 +442,27 @@ export function renderRoutePanel(state = {}) {
   const endSelect = document.getElementById('endSelect');
   const pickStartBtn = document.getElementById('pickStartBtn');
   const pickEndBtn = document.getElementById('pickEndBtn');
+  const clearEndBtn = document.getElementById('clearEndBtn');
   const swapBtn = document.getElementById('swapStartEndBtn');
+  const roundTripCheckbox = document.getElementById('roundTripCheckbox');
+  const routeAllCountEl = document.getElementById('routeAllCount');
+  const routeStopListEl = document.getElementById('routeStopList');
+  const findRouteBtn = document.getElementById('findRouteBtn');
+  const routeResultEl = document.getElementById('routeResult');
 
   const routing = state.routing ?? {};
+  const mode = routing.mode ?? 'many';
+  const stopIds = routing.stopIds ?? new Set();
+  const isRoundTrip = Boolean(routing.roundTrip);
   const stores = state.derived?.visibleStores ?? state.data?.stores ?? [];
   const allStores = state.data?.stores ?? [];
+
+  if (routeAllCountEl) routeAllCountEl.textContent = String(stores.length);
+  if (roundTripCheckbox) roundTripCheckbox.checked = isRoundTrip;
+
+  document.querySelectorAll('input[name="routeMode"]').forEach((radio) => {
+    radio.checked = radio.value === mode;
+  });
 
   const fillSelect = (selectEl, selectedPoint) => {
     if (!selectEl) return;
@@ -488,11 +509,78 @@ export function renderRoutePanel(state = {}) {
     pickStartBtn.setAttribute('aria-pressed', String(isPickStart));
   }
   if (pickEndBtn) {
-    pickEndBtn.classList.toggle('btn--primary', isPickEnd);
-    pickEndBtn.setAttribute('aria-pressed', String(isPickEnd));
+    pickEndBtn.classList.toggle('btn--primary', isPickEnd && !isRoundTrip);
+    pickEndBtn.setAttribute('aria-pressed', String(isPickEnd && !isRoundTrip));
+    pickEndBtn.disabled = isRoundTrip;
   }
+  if (endSelect) endSelect.disabled = isRoundTrip;
+  if (clearEndBtn) clearEndBtn.disabled = isRoundTrip;
   if (swapBtn) {
-    swapBtn.disabled = !routing.start && !routing.end;
+    swapBtn.disabled = isRoundTrip || (!routing.start && !routing.end);
+  }
+
+  // Danh sách điểm đi qua theo chế độ: single (radio) | many (checkbox) | all (tất cả đang hiển thị)
+  if (routeStopListEl) {
+    routeStopListEl.replaceChildren();
+    if (stores.length === 0) {
+      const li = document.createElement('li');
+      li.className = 'placeholder-note';
+      li.textContent = 'Không có nhà sách nào khớp bộ lọc. Hãy thử bỏ bớt bộ lọc.';
+      routeStopListEl.appendChild(li);
+    } else if (mode === 'all') {
+      const li = document.createElement('li');
+      li.className = 'banner banner--info';
+      li.textContent = `Sẽ đi qua tất cả ${stores.length} nhà sách đang hiển thị (tự loại điểm trùng điểm bắt đầu/kết thúc).`;
+      routeStopListEl.appendChild(li);
+    } else {
+      const startStoreId = routing.start?.type === 'store' ? routing.start.id : null;
+      const endStoreId = routing.end?.type === 'store' ? routing.end.id : null;
+      for (const store of stores) {
+        const props = store?.properties ?? {};
+        const sid = props.id ?? '';
+        const isStartOrEnd = sid !== '' && (sid === startStoreId || sid === endStoreId);
+
+        const li = document.createElement('li');
+        li.className = 'route-stop-item';
+
+        const label = document.createElement('label');
+        label.className = 'layer-toggle';
+        const input = document.createElement('input');
+        input.type = mode === 'single' ? 'radio' : 'checkbox';
+        if (mode === 'single') input.name = 'singleStop';
+        input.dataset.stopId = sid;
+        input.checked = stopIds.has(sid) && !isStartOrEnd;
+        input.disabled = isStartOrEnd;
+
+        const text = document.createElement('span');
+        const suffix = isStartOrEnd ? ' (đã là điểm đầu/cuối)' : '';
+        text.textContent = `${props.name ?? 'Nhà sách (chưa rõ tên)'}${suffix}`;
+
+        label.append(input, text);
+        li.appendChild(label);
+        routeStopListEl.appendChild(li);
+      }
+    }
+  }
+
+  // Khóa nút Tìm đường khi thiếu Start/End, 0 điểm dừng, hoặc đang gọi dịch vụ
+  const effectiveStopCount = mode === 'all' ? stores.length : stopIds.size;
+  const hasEndpoints = Boolean(routing.start && (isRoundTrip || routing.end));
+  const isBusy = routing.status === 'loading';
+  if (findRouteBtn) {
+    findRouteBtn.disabled = !hasEndpoints || effectiveStopCount === 0 || isBusy;
+  }
+
+  // Thông báo trạng thái nhỏ khi chưa có bảng kết quả routing (kết quả thật nối ở P4-T8)
+  if (routeResultEl && !routing.result) {
+    routeResultEl.className = routing.routeNotice ? 'banner banner--info' : 'placeholder-note';
+    if (routing.routeNotice) {
+      routeResultEl.textContent = routing.routeNotice;
+    } else if (isRoundTrip && routing.start) {
+      routeResultEl.textContent = 'Điểm bắt đầu trùng điểm kết thúc: lộ trình sẽ đi một vòng khép kín.';
+    } else {
+      routeResultEl.textContent = 'Chọn điểm bắt đầu, điểm kết thúc và nhà sách để tìm lộ trình đường bộ.';
+    }
   }
 
   // Thanh hướng dẫn chọn điểm trên bản đồ (nằm trong #toastRegion)

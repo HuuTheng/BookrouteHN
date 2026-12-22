@@ -403,6 +403,14 @@ select {
   padding-right: var(--space-1);
 }
 
+.route-stop-item {
+  border-bottom: 1px solid var(--color-border);
+}
+
+.route-stop-item:last-child {
+  border-bottom: 0;
+}
+
 .list-meta {
   display: flex;
   align-items: center;

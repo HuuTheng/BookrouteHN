@@ -57,7 +57,17 @@ const state = {
   data: { districts: null, stores: [], issues: [], brandCatalog: [] },
   filters: { brandIds: new Set(), unitId: null, query: '' },
   derived: { visibleStores: [], valuesForMap: new Map(), breaks: [], outside: 0, assignment: new Map() },
-  routing: { start: null, end: null, mode: 'many', stopIds: new Set(), pickMode: 'none' },
+  routing: {
+    start: null,
+    end: null,
+    roundTrip: false,
+    mode: 'many',
+    stopIds: new Set(),
+    pickMode: 'none',
+    status: 'idle',
+    result: null,
+    routeNotice: null,
+  },
   ui: {
     layers: { choropleth: true, markers: true, heatmap: false },
     choroplethMode: 'count',
@@ -97,11 +107,27 @@ function recomputeAndRender(shouldFit = false) {
   state.derived.breaks = breaks;
   state.derived.outside = outside;
 
-  // Bước 2: lọc thêm theo phường/xã để đồng bộ Marker, Heatmap (P3-T4), danh sách & tìm đường
+  // Bước 2: lọc thêm theo phường/xã để đồng bộ Marker, Heatmap, danh sách & tìm đường
   const selectedUnitId = state.filters.unitId;
   state.derived.visibleStores = selectedUnitId
     ? storesByBrand.filter((s) => state.derived.assignment.get(s.properties.id) === selectedUnitId)
     : storesByBrand;
+
+  // Khi bộ lọc thay đổi: dọn các stopIds không còn hiển thị và xóa lộ trình cũ (UI-18)
+  const visibleIdSet = new Set(state.derived.visibleStores.map((s) => s.properties.id));
+  let removedStops = 0;
+  for (const id of [...state.routing.stopIds]) {
+    if (!visibleIdSet.has(id)) {
+      state.routing.stopIds.delete(id);
+      removedStops++;
+    }
+  }
+  if (removedStops > 0 || (state.routing.result && shouldFit)) {
+    state.routing.result = null;
+    state.routing.routeNotice = 'Bộ lọc đã thay đổi nên lộ trình cũ được xóa.';
+  } else if (state.routing.routeNotice && removedStops === 0 && !state.routing.result) {
+    // Giữ nguyên thông báo UI-18 cho tới thao tác tìm đường tiếp theo
+  }
 
   renderChoropleth(districts, valuesForMap, breaks, mode, handleUnitClick, {
     selectedUnitId,
@@ -186,8 +212,59 @@ function handleHeatmapOptionsChange(options) {
 }
 
 function setRoutingPoint(role, point) {
-  if (role === 'start') state.routing.start = point;
-  else if (role === 'end') state.routing.end = point;
+  if (role === 'start') {
+    state.routing.start = point;
+    if (state.routing.roundTrip) {
+      state.routing.end = point ? { ...point } : null;
+    }
+  } else if (role === 'end') {
+    state.routing.end = point;
+  }
+  // Tự loại điểm dừng trùng Start/End dạng nhà sách (UI-11)
+  if (point?.type === 'store' && state.routing.stopIds.has(point.id)) {
+    state.routing.stopIds.delete(point.id);
+    state.routing.routeNotice = `${point.label} đã là điểm bắt đầu/kết thúc nên được bỏ khỏi danh sách đi qua.`;
+  }
+}
+
+function handleRoundTripToggle(isChecked) {
+  state.routing.roundTrip = Boolean(isChecked);
+  if (state.routing.roundTrip) {
+    state.routing.end = state.routing.start ? { ...state.routing.start } : null;
+    if (state.routing.pickMode === 'end') state.routing.pickMode = 'none';
+  }
+  updateRoutingUI();
+}
+
+function handleRouteModeChange(mode) {
+  const next = mode === 'single' || mode === 'all' ? mode : 'many';
+  state.routing.mode = next;
+  if (next === 'single' && state.routing.stopIds.size > 1) {
+    const first = state.routing.stopIds.values().next().value;
+    state.routing.stopIds = new Set([first]);
+  }
+  state.routing.routeNotice = null;
+  updateRoutingUI();
+}
+
+function handleStopToggle(stopId, isChecked) {
+  if (!stopId) return;
+  if (state.routing.mode === 'single') {
+    state.routing.stopIds = isChecked ? new Set([stopId]) : new Set();
+  } else if (isChecked) {
+    state.routing.stopIds.add(stopId);
+  } else {
+    state.routing.stopIds.delete(stopId);
+  }
+  state.routing.routeNotice = null;
+  updateRoutingUI();
+}
+
+function handleClearRoute() {
+  state.routing.stopIds.clear();
+  state.routing.result = null;
+  state.routing.routeNotice = null;
+  updateRoutingUI();
 }
 
 function updateRoutingUI() {
@@ -265,8 +342,15 @@ function handlePopupAction(action, storeId) {
     state.routing.pickMode = 'none';
     updateRoutingUI();
   } else if (action === 'toggle-stop') {
-    if (state.routing.stopIds.has(storeId)) state.routing.stopIds.delete(storeId);
-    else state.routing.stopIds.add(storeId);
+    if (state.routing.mode === 'all') state.routing.mode = 'many';
+    if (state.routing.mode === 'single') {
+      state.routing.stopIds = state.routing.stopIds.has(storeId) ? new Set() : new Set([storeId]);
+    } else if (state.routing.stopIds.has(storeId)) {
+      state.routing.stopIds.delete(storeId);
+    } else {
+      state.routing.stopIds.add(storeId);
+    }
+    state.routing.routeNotice = null;
     updateRoutingUI();
   }
 }
@@ -288,6 +372,10 @@ export async function init() {
     onPickModeChange: handlePickModeChange,
     onClearStartEnd: handleClearStartEnd,
     onSwapStartEnd: handleSwapStartEnd,
+    onRoundTripToggle: handleRoundTripToggle,
+    onRouteModeChange: handleRouteModeChange,
+    onStopToggle: handleStopToggle,
+    onClearRoute: handleClearRoute,
     onEscape: handleEscape,
   });
 

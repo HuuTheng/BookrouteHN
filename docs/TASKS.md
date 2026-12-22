@@ -194,7 +194,7 @@
 - **DoD:** `TC-ROUTE-01`, `TC-UI-13` PASS; nút Đổi chỗ/Xóa hoạt động.
 - **Phụ thuộc:** P3-T2, P3-T3
 
-### [P4-T2] Ba chế độ điểm đi qua + bảng điều khiển — [ ]
+### [P4-T2] Ba chế độ điểm đi qua + bảng điều khiển — [x]
 - **Mục tiêu:** FR-R3; (a) 1 điểm, (b) nhiều (checkbox), (c) tất cả đang hiển thị; tùy chọn "Quay về điểm bắt đầu".
 - **File tác động:** `js/uiController.js`, `js/app.js`, `assets/css/style.css`
 - **DoD:** giao diện chọn hoạt động; đổi bộ lọc dọn `stopIds` đúng (UI-18).
