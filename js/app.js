@@ -22,12 +22,13 @@ import {
   fitToUnit,
   resetMapView,
 } from './mapLayers.js';
-import { fetchDistancesFromStart } from './routing.js';
+import { fetchDistancesFromStart, solveRoute } from './routing.js';
 import {
   initUI,
   renderFilters,
   renderStoreList,
   renderRoutePanel,
+  renderRouteResult,
   renderDataBanners,
   setChoroplethModeUI,
   clearSearchInput,
@@ -72,6 +73,7 @@ const state = {
     result: null,
     routeNotice: null,
     startDistances: new Map(),
+    routePopupStats: new Map(),
   },
   ui: {
     layers: { choropleth: true, markers: true, heatmap: false },
@@ -84,11 +86,17 @@ const getStartKey = (start) =>
   start?.coords ? `${start.coords[1].toFixed(5)},${start.coords[0].toFixed(5)}` : null;
 
 let startDistanceController = null;
+let routeController = null;
+let routeRequestId = 0;
 
 function getPopupDistance(storeId) {
   const start = state.routing.start;
   const startKey = getStartKey(start);
   if (!startKey) return { status: 'none' };
+  const routeLeg = state.routing.routePopupStats.get(storeId);
+  if (routeLeg && state.routing.result?.mode === 'road') {
+    return { status: 'ready', ...routeLeg };
+  }
   if (start?.type === 'store' && start.id === storeId) {
     return { status: 'ready', km: 0, minutes: 0 };
   }
@@ -212,7 +220,9 @@ function recomputeAndRender(shouldFit = false) {
     }
   }
   if (removedStops > 0 || (state.routing.result && shouldFit)) {
+    cancelActiveRoute();
     state.routing.result = null;
+    state.routing.routePopupStats.clear();
     state.routing.routeNotice = 'Bộ lọc đã thay đổi nên lộ trình cũ được xóa.';
   } else if (state.routing.routeNotice && removedStops === 0 && !state.routing.result) {
     // Giữ nguyên thông báo UI-18 cho tới thao tác tìm đường tiếp theo
@@ -349,10 +359,91 @@ function handleStopToggle(stopId, isChecked) {
   updateRoutingUI();
 }
 
+function cancelActiveRoute() {
+  routeRequestId++;
+  if (routeController) {
+    routeController.abort();
+    routeController = null;
+  }
+}
+
+function buildRoutePopupStats(result) {
+  const stats = new Map();
+  if (!result || result.mode !== 'road' || !Array.isArray(result.order) || !Array.isArray(result.legs)) {
+    return stats;
+  }
+  let cumulativeKm = 0;
+  for (let i = 0; i < result.order.length; i++) {
+    const leg = result.legs[i];
+    if (leg && Number.isFinite(leg.km)) {
+      cumulativeKm += leg.km;
+    }
+    const id = result.order[i]?.properties?.id ?? null;
+    if (id && leg && Number.isFinite(leg.km)) {
+      stats.set(id, {
+        legIndex: i + 1,
+        km: leg.km,
+        cumulativeKm,
+      });
+    }
+  }
+  return stats;
+}
+
+async function handleFindRoute() {
+  const { start, end, roundTrip, mode, stopIds } = state.routing;
+  const stops = mode === 'all'
+    ? state.derived.visibleStores
+    : state.data.stores.filter((s) => stopIds.has(s.properties.id));
+
+  cancelActiveRoute();
+  const reqId = routeRequestId;
+  const controller = new AbortController();
+  routeController = controller;
+
+  state.routing.status = 'loading';
+  state.routing.routeNotice = null;
+  renderRoutePanel(state);
+  setLoading(true, 'Đang tìm lộ trình đường bộ (xe máy)…');
+
+  try {
+    const result = await solveRoute({
+      start,
+      stops,
+      end: roundTrip ? start : end,
+      signal: controller.signal,
+    });
+    if (reqId !== routeRequestId) return;
+
+    state.routing.result = result;
+    state.routing.routePopupStats = buildRoutePopupStats(result);
+    drawRoute(result);
+    renderRouteResult(result);
+    renderMarkers(state.derived.visibleStores, getMarkerRenderContext());
+  } catch (err) {
+    if (reqId !== routeRequestId || err?.code === 'ABORTED') return;
+    state.routing.result = null;
+    state.routing.routePopupStats.clear();
+    clearRoute();
+    state.routing.routeNotice = err?.message || 'Không thể tìm lộ trình. Vui lòng thử lại.';
+    renderRoutePanel(state);
+  } finally {
+    if (reqId === routeRequestId) {
+      routeController = null;
+      state.routing.status = 'idle';
+      setLoading(false);
+      renderRoutePanel(state);
+    }
+  }
+}
+
 function handleClearRoute() {
+  cancelActiveRoute();
   state.routing.stopIds.clear();
   state.routing.result = null;
+  state.routing.routePopupStats.clear();
   state.routing.routeNotice = null;
+  clearRoute();
   updateRoutingUI();
 }
 
@@ -459,6 +550,7 @@ export async function init() {
     onRoundTripToggle: handleRoundTripToggle,
     onRouteModeChange: handleRouteModeChange,
     onStopToggle: handleStopToggle,
+    onFindRoute: handleFindRoute,
     onClearRoute: handleClearRoute,
     onEscape: handleEscape,
   });

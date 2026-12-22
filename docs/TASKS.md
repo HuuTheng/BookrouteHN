@@ -230,7 +230,7 @@
 - **DoD:** `TC-UI-14 (a)–(d)`, `TC-ROUTE-19` PASS; **không bao giờ** hiển thị số đường chim bay.
 - **Phụ thuộc:** P4-T4, P3-T2
 
-### [P4-T8] Bảng kết quả + vẽ lộ trình + chặng/tích lũy trong popup — [ ]
+### [P4-T8] Bảng kết quả + vẽ lộ trình + chặng/tích lũy trong popup — [x]
 - **Mục tiêu:** FR-R7; đánh số điểm dừng; hiển thị chặng/tích lũy trong popup.
 - **File tác động:** `js/mapLayers.js`, `js/uiController.js`, `js/app.js`, `assets/css/style.css`
 - **DoD:** `TC-ROUTE-16/17`, `TC-UI-14 (e)` PASS; tổng km = Σ chặng; Loading (UI-12) và thông báo kết quả (UI-15/16/17) đúng.

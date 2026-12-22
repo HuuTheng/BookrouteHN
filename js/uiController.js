@@ -647,11 +647,29 @@ export function renderDataBanners(info = {}) {
   }
 }
 
+function formatDurationVi(minutes) {
+  if (!Number.isFinite(minutes)) return '—';
+  const totalMin = Math.max(1, Math.round(minutes));
+  if (totalMin < 60) return `${totalMin} phút`;
+  const h = Math.floor(totalMin / 60);
+  const m = totalMin % 60;
+  return `${h} giờ ${String(m).padStart(2, '0')} phút`;
+}
+
+const routeKmFmt = new Intl.NumberFormat('vi-VN', {
+  minimumFractionDigits: 2,
+  maximumFractionDigits: 2,
+});
+
+const formatRouteKm = (km) => (Number.isFinite(km) ? `${routeKmFmt.format(km)} km` : '—');
+
 /**
- * Hiển thị kết quả lộ trình hoặc cảnh báo fallback (UI-13) không chứa số km/phút giả.
- * Khi mode = 'fallback', luôn có nút "Thử lại" (data-action="retry-route").
+ * Hiển thị bảng kết quả lộ trình (Start → 1 → 2 → … → End) hoặc cảnh báo fallback (UI-13).
+ * Khi mode = 'fallback', tuyệt đối không hiển thị số km/phút giả và luôn có nút "Thử lại".
  * @param {{
  *   mode?: 'road'|'fallback',
+ *   algorithm?: 'single'|'exact'|'heuristic'|'none',
+ *   isRoundTrip?: boolean,
  *   totalKm?: number|null,
  *   totalMinutes?: number|null,
  *   legs?: Array<{ fromLabel: string, toLabel: string, km: number|null, minutes: number|null }>,
@@ -666,7 +684,7 @@ export function renderRouteResult(result) {
   const warnings = Array.isArray(result.warnings) ? result.warnings : [];
 
   if (result.mode === 'fallback') {
-    el.className = 'banner banner--warn';
+    el.className = 'banner banner--warn route-result';
     el.setAttribute('role', 'alert');
 
     const msg = document.createElement('p');
@@ -675,6 +693,7 @@ export function renderRouteResult(result) {
     el.appendChild(msg);
 
     const summary = document.createElement('p');
+    summary.className = 'route-result__summary';
     summary.textContent = 'Tổng quãng đường: — · Thời gian dự kiến: —';
     el.appendChild(summary);
 
@@ -687,18 +706,58 @@ export function renderRouteResult(result) {
     return;
   }
 
-  el.className = 'banner banner--success';
+  el.className = 'route-result';
   el.setAttribute('role', 'status');
 
-  const kmText = Number.isFinite(result.totalKm)
-    ? `${new Intl.NumberFormat('vi-VN', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(result.totalKm)} km`
-    : '—';
-  const minText = Number.isFinite(result.totalMinutes)
-    ? `${Math.max(1, Math.round(result.totalMinutes))} phút`
-    : '—';
-  const summary = document.createElement('p');
-  summary.textContent = `Tổng: ${kmText} · Thời gian: ${minText} (${(result.legs ?? []).length} chặng).`;
+  const summary = document.createElement('div');
+  summary.className = 'route-result__summary banner banner--success';
+  const totalLine = document.createElement('p');
+  totalLine.textContent = `Tổng: ${formatRouteKm(result.totalKm)} · Thời gian: ${formatDurationVi(result.totalMinutes)}`;
+  summary.appendChild(totalLine);
+
+  const note = document.createElement('p');
+  note.className = 'route-result__note';
+  if (result.algorithm === 'exact') {
+    note.textContent = 'Thứ tự tối ưu theo quãng đường đường bộ (xe máy, vét cạn).';
+  } else if (result.algorithm === 'heuristic') {
+    note.textContent = 'Thứ tự gần tối ưu theo đường bộ (heuristic NN + 2-opt).';
+  } else {
+    note.textContent = 'Lộ trình đường bộ xe máy qua 1 nhà sách.';
+  }
+  if (result.isRoundTrip) {
+    note.textContent += ' Lộ trình khép kín (Start = End).';
+  }
+  summary.appendChild(note);
   el.appendChild(summary);
+
+  const legs = Array.isArray(result.legs) ? result.legs : [];
+  if (legs.length > 0) {
+    const list = document.createElement('ol');
+    list.className = 'route-result__list';
+    for (const leg of legs) {
+      const li = document.createElement('li');
+      li.className = 'route-result__leg';
+
+      const path = document.createElement('span');
+      path.className = 'route-result__path';
+      path.textContent = `${leg.fromLabel} → ${leg.toLabel}`;
+
+      const metrics = document.createElement('span');
+      metrics.className = 'route-result__metrics';
+      metrics.textContent = `${formatRouteKm(leg.km)} · ${formatDurationVi(leg.minutes)}`;
+
+      li.append(path, metrics);
+      list.appendChild(li);
+    }
+    el.appendChild(list);
+  }
+
+  if (warnings.length > 0) {
+    const warnBox = document.createElement('div');
+    warnBox.className = 'banner banner--info route-result__warnings';
+    warnBox.textContent = warnings.join(' ');
+    el.appendChild(warnBox);
+  }
 }
 
 /**

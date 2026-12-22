@@ -749,6 +749,31 @@ export function drawRoute(result) {
   }
 
   polyline.addTo(routeLayer);
+
+  // Đánh số thứ tự các nhà sách theo lộ trình trên pane startEndPane (cùng layerGroup để xóa gọn)
+  if (Array.isArray(result.order)) {
+    result.order.forEach((store, idx) => {
+      const pt = store?.geometry?.coordinates ?? store?.coords;
+      if (!Array.isArray(pt) || pt.length < 2) return;
+      const stopName = store?.properties?.name ?? store?.label ?? `Điểm ${idx + 1}`;
+      const badge = L.marker(toLatLng(pt), {
+        pane: 'startEndPane',
+        interactive: true,
+        icon: L.divIcon({
+          className: 'route-pin-wrapper',
+          html: `<span class="route-pin route-pin--stop" aria-hidden="true">${idx + 1}</span>`,
+          iconSize: [24, 24],
+          iconAnchor: [12, 12],
+        }),
+      });
+      badge.bindTooltip(escapeHtml(`${idx + 1}. ${stopName}`), {
+        direction: 'top',
+        className: 'choro-tooltip',
+      });
+      badge.addTo(routeLayer);
+    });
+  }
+
   routeLayer.addTo(mapInstance);
 
   const bounds = polyline.getBounds();
