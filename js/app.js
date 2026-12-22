@@ -5,13 +5,14 @@
 
 import { DATA_URLS, UI_MESSAGES } from './config.js';
 import { loadAll } from './dataLoader.js';
-import { assignUnits, countByUnit, classBreaks } from './spatialAnalysis.js';
+import { assignUnits, countByUnit, densityByUnit, classBreaks } from './spatialAnalysis.js';
 import { initMap, renderChoropleth, fitToUnit, resetMapView } from './mapLayers.js';
 import {
   initUI,
   renderFilters,
   renderStoreList,
   renderDataBanners,
+  setChoroplethModeUI,
   showMessage,
   setLoading,
 } from './uiController.js';
@@ -29,8 +30,10 @@ function recomputeAndRender(shouldFit = false) {
 
   // Choropleth KHÔNG áp bộ lọc đơn vị để click 1 phường/xã không làm đơn vị khác về 0
   const { counts, outside } = countByUnit(stores, state.derived.assignment, districts);
-  const breaks = classBreaks([...counts.values()], 4, 'equal');
-  state.derived.valuesForMap = counts;
+  const mode = state.ui.choroplethMode;
+  const valuesForMap = mode === 'density' ? densityByUnit(counts, districts) : counts;
+  const breaks = classBreaks([...valuesForMap.values()], 4, 'equal');
+  state.derived.valuesForMap = valuesForMap;
   state.derived.breaks = breaks;
   state.derived.outside = outside;
 
@@ -39,9 +42,10 @@ function recomputeAndRender(shouldFit = false) {
     ? stores.filter((s) => state.derived.assignment.get(s.properties.id) === selectedUnitId)
     : stores;
 
-  renderChoropleth(districts, counts, breaks, state.ui.choroplethMode, handleUnitClick, {
+  renderChoropleth(districts, valuesForMap, breaks, mode, handleUnitClick, {
     selectedUnitId,
   });
+  setChoroplethModeUI(mode);
   renderFilters(state.data.brandCatalog, districts.features, counts, selectedUnitId);
   renderStoreList(state.derived.visibleStores, state);
 
@@ -73,6 +77,13 @@ function handleResetFilters() {
   recomputeAndRender(true);
 }
 
+function handleChoroplethModeChange(mode) {
+  const nextMode = mode === 'density' ? 'density' : 'count';
+  if (state.ui.choroplethMode === nextMode) return;
+  state.ui.choroplethMode = nextMode;
+  recomputeAndRender(false);
+}
+
 /**
  * Khởi động ứng dụng: kiểm tra môi trường, nạp dữ liệu GeoJSON và gắn tương tác lọc phường/xã.
  */
@@ -80,6 +91,7 @@ export async function init() {
   initUI({
     onUnitSelect: handleUnitSelect,
     onResetFilters: handleResetFilters,
+    onChoroplethModeChange: handleChoroplethModeChange,
   });
 
   if (window.location.protocol === 'file:') {

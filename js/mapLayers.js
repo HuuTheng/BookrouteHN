@@ -66,7 +66,7 @@ function pickChoroColor(cls, totalClasses, palette) {
 function formatTooltipText(name, value, mode) {
   const safeName = name || 'Chưa xác định';
   if (mode === 'density') {
-    if (!Number.isFinite(value)) return `${safeName} — — nhà sách/km²`;
+    if (!Number.isFinite(value)) return `${safeName} — —`;
     return `${safeName} — ${densityFmt.format(value)} nhà sách/km²`;
   }
   const n = Number.isFinite(value) ? value : 0;

@@ -144,7 +144,7 @@
 - **DoD:** `TC-UI-10` PASS; banner tự mất khi không còn `sample_mock`; **không** hiển thị nhãn đúng/sai dữ liệu (FR-D4).
 - **Phụ thuộc:** P2-T4
 
-### [P2-T7] Công tắc Số lượng ↔ Mật độ (nhà sách/km²) — [ ]
+### [P2-T7] Công tắc Số lượng ↔ Mật độ (nhà sách/km²) — [x]
 - **Mục tiêu:** FR-M9, FR-S5.
 - **File tác động:** `js/mapLayers.js`, `js/uiController.js`, `js/app.js`, `assets/css/style.css`
 - **DoD:** `TC-UI-16` PASS; Legend đổi đơn vị; diện tích thiếu/0 không lỗi (hiện "—"); đổi chế độ giữ nguyên bộ lọc.

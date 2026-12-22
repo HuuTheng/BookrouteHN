@@ -316,6 +316,11 @@ select {
   box-shadow: var(--shadow-card);
 }
 
+.segmented__btn:not(.segmented__btn--active):hover {
+  color: var(--color-text);
+  background: var(--color-surface);
+}
+
 /* Toggle lớp & thanh trượt */
 .layer-toggle {
   display: flex;

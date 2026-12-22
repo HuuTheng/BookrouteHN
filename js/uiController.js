@@ -45,6 +45,37 @@ export function initUI(handlers = {}) {
       }
     });
   }
+
+  const countModeBtn = document.getElementById('choroModeCountBtn');
+  const densityModeBtn = document.getElementById('choroModeDensityBtn');
+  for (const btn of [countModeBtn, densityModeBtn]) {
+    if (!btn) continue;
+    btn.addEventListener('click', () => {
+      const mode = btn.dataset.mode === 'density' ? 'density' : 'count';
+      setChoroplethModeUI(mode);
+      if (typeof handlers.onChoroplethModeChange === 'function') {
+        handlers.onChoroplethModeChange(mode);
+      }
+    });
+  }
+}
+
+/**
+ * Đồng bộ trạng thái nút công tắc Số lượng ↔ Mật độ trong mục Lớp bản đồ.
+ * @param {'count'|'density'} mode Chế độ Choropleth hiện tại
+ */
+export function setChoroplethModeUI(mode) {
+  const countBtn = document.getElementById('choroModeCountBtn');
+  const densityBtn = document.getElementById('choroModeDensityBtn');
+  const isDensity = mode === 'density';
+  if (countBtn) {
+    countBtn.classList.toggle('segmented__btn--active', !isDensity);
+    countBtn.setAttribute('aria-pressed', String(!isDensity));
+  }
+  if (densityBtn) {
+    densityBtn.classList.toggle('segmented__btn--active', isDensity);
+    densityBtn.setAttribute('aria-pressed', String(isDensity));
+  }
 }
 
 /**
