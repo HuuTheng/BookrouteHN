@@ -1,6 +1,5 @@
 # AI_GUIDELINES — Nguyên tắc bắt buộc khi AI làm việc trên BookRouteHN
 
-> Vị trí chính thức: `AI_GUIDELINES.md` ở thư mục gốc (đang để tạm trong `docs/`).
 > **Mọi công cụ AI** (không phân biệt loại) **phải đọc file này trước khi làm bất kỳ task nào**.
 
 ---

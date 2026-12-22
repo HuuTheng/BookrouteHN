@@ -58,7 +58,7 @@
 - **DoD:** nội dung nhất quán với các file P0-T1…T7.
 - **Phụ thuộc:** P0-T1…T7
 
-### [P0-T9] Khởi tạo repo & chốt quyết định — [ ]
+### [P0-T9] Khởi tạo repo & chốt quyết định — [x]
 - **Mục tiêu:** tạo repo Git, sắp xếp file đúng vị trí (`REVIEW_NOTES.md` §1); các quyết định D1–D12 đã chốt.
 - **File tác động:** cấu trúc thư mục
 - **DoD:** repo có commit đầu `docs: khởi tạo tài liệu Phase 0`; tag `phase-0-done`.
@@ -68,7 +68,7 @@
 
 ## PHASE 1 — Dữ liệu & kiểm định
 
-### [P1-T1] Tìm & kiểm chứng nguồn ranh giới 126 phường/xã — [ ]
+### [P1-T1] Tìm & kiểm chứng nguồn ranh giới 126 phường/xã — [x]
 - **Mục tiêu:** chọn nguồn GeoJSON ranh giới 126 phường/xã (`DATA_SCHEMA.md` §2.3).
 - **File tác động:** `data/DATA_SCHEMA.md` (§2.3, §9), `README.md` (§7)
 - **DoD:** chọn **một** nguồn; ghi `boundary_version`, nguồn, giấy phép, ngày tải; kiểm có đúng **126** đơn vị (51 phường + 75 xã). Nếu **không** có nguồn đủ tốt → **báo chủ dự án** để quyết định phương án dự phòng (không tự đổi).

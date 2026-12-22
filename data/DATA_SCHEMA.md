@@ -1,7 +1,5 @@
 # DATA_SCHEMA — Đặc tả dữ liệu BookRouteHN
 
-> Vị trí chính thức: `data/DATA_SCHEMA.md` (đang để tạm trong `docs/`).
-
 ## 1. Tổng quan & hệ tọa độ
 
 | Mục | Quy định |
@@ -43,19 +41,27 @@
 }
 ```
 
-### 2.3 ⚠️ Nguồn ranh giới 126 phường/xã — RỦI RO CẦN BIẾT
+### 2.3 Nguồn ranh giới 126 phường/xã — Đã chọn ở `P1-T1`
 
 - Từ **01/07/2025** cấp quận/huyện đã bị bãi bỏ; Hà Nội có **126 đơn vị cấp xã (51 phường + 75 xã)**.
-- **Hồ sơ/bản đồ địa giới số chính thức của 126 đơn vị này đang được thành phố lập mới/hoàn thiện trong năm 2026** → có thể **chưa có** bộ dữ liệu GeoJSON chính thức tải về tự do. Vì vậy phải coi mọi nguồn dưới đây là **ứng viên, cần kiểm chứng** ở `P1-T1`:
+- **Nguồn đã chọn:** [`thanglequoc/vietnamese-provinces-database`](https://github.com/thanglequoc/vietnamese-provinces-database) (phiên bản **`v5.2.0`**, nghị quyết gần nhất `388/NQ-UBTVQH16`; thư mục `json/geojson/01_ha_noi/wards/`, xuất ngày `2026-07-25`; ngày kiểm chứng `2026-12-22`).
+- **Kết quả kiểm chứng nhanh:**
+  - Số lượng file GeoJSON trong `01_ha_noi/wards/`: **126** (khớp danh mục JSON: **51 Phường + 75 Xã**).
+  - Mã tỉnh Hà Nội: `01`; mã phường/xã 5 chữ số (`00004` … `10489`).
+  - Hệ tọa độ: **WGS84 (`EPSG:4326`)**, GeoJSON RFC 7946, hình học `MultiPolygon` (đã kiểm mẫu `00004_ba_dinh.geojson`).
+  - Ánh xạ sang schema §2.1 (dùng ở `P1-T2`): `code` → `district_id`, `fullName` → `district_name`, tiền tố `Phường`/`Xã` → `unit_type` (`phuong`/`xa`).
+  - `boundary_version`: `126-xa-phuong-2025`.
+  - Nguồn ranh giới gốc theo tài liệu repo: [`sapnhap.bando.com.vn`](https://sapnhap.bando.com.vn) (Nhà xuất bản Tài nguyên, Môi trường và Bản đồ Việt Nam — Bộ Nông nghiệp và Môi trường; `gisServerId` dạng `diaphanhanhchinhcapxa_2025.*`).
+- **Giấy phép & lưu ý:** Repo cộng đồng phát hành theo **MIT License**; dữ liệu ranh giới gốc là bản trích từ `sapnhap.bando.com.vn` (chưa phải file địa giới số ký số chính thức), nên ở `P1-T2` vẫn cần kiểm tra tự cắt (`turf.kinks`), đóng vòng, kích thước ≤ ~2 MB và soi bằng mắt trên bản đồ.
 
-| Ưu tiên | Nguồn ứng viên | Cách dùng | Lưu ý |
+| Ưu tiên | Nguồn ứng viên | Cách dùng | Trạng thái / Lưu ý |
 |---|---|---|---|
-| 1 | Bộ dữ liệu cộng đồng **`vietnamese-provinces-database`** (GitHub, mục *releases*): có GeoJSON cho **3.321 xã/phường** cả nước kèm mã tỉnh | Tải gói GeoJSON, lọc các ward thuộc **Hà Nội**, ghép thành 1 file | Chưa kiểm chứng độ chính xác & giấy phép → kiểm tra số lượng = **126**, so sánh vị trí vài phường bằng mắt |
-| 2 | **OpenStreetMap** (nếu cộng đồng đã cập nhật ranh giới xã/phường mới của Hà Nội) | Tải qua Overpass Turbo (`boundary=administrative`, cấp xã/phường) | Có thể chưa cập nhật đủ; giấy phép **ODbL** |
-| 3 | **Tự dựng** từ ranh giới phường/xã cũ + bảng sáp nhập (Nghị quyết 1656/NQ-UBTVQH15) bằng QGIS (*Dissolve*) | Gộp nguyên các đơn vị cũ thành đơn vị mới | Chỉ **xấp xỉ**: một số phường mới chỉ lấy **một phần diện tích** của phường cũ |
-| 4 | Cổng tra cứu của Nhà xuất bản Tài nguyên – Môi trường và Bản đồ Việt Nam (`sapnhap.bando.com.vn`) | Tra cứu/đối chiếu | Chưa rõ có cho tải dữ liệu vector không |
+| 1 | **`thanglequoc/vietnamese-provinces-database`** (GitHub, `json/geojson/01_ha_noi/wards/`) | Ghép 126 file ward thành `data/hanoi_districts.geojson` | **Đã chọn (`P1-T1`)** — đủ 126 (51 phường + 75 xã), MIT License, gốc `sapnhap.bando.com.vn` |
+| 2 | OpenStreetMap | Tải qua Overpass Turbo (`boundary=administrative`) | Không chọn (có thể chưa cập nhật đủ) |
+| 3 | Tự dựng từ ranh giới cũ + Nghị quyết 1656/NQ-UBTVQH15 | QGIS *Dissolve* | Không chọn (chỉ xấp xỉ) |
+| 4 | `sapnhap.bando.com.vn` | Tra cứu/đối chiếu | Dùng để đối chiếu trực quan khi cần |
 
-**Phương án dự phòng nếu không có nguồn đủ tốt (cần bạn đồng ý trước khi dùng):** quay về **30 quận/huyện/thị xã trước 01/07/2025** (ghi rõ `boundary_version`).
+**Phương án dự phòng nếu `P1-T2` phát hiện lỗi hình học lớn (cần bạn đồng ý trước khi dùng):** quay về **30 quận/huyện/thị xã trước 01/07/2025** (ghi rõ `boundary_version`).
 
 ### 2.4 Yêu cầu kỹ thuật
 - Đúng **126 Feature**, `district_id` duy nhất, đủ `district_name` (`TC-DATA-15`).
@@ -222,7 +228,7 @@ out center tags;
 | Dữ liệu | Nguồn dự kiến | Yêu cầu |
 |---|---|---|
 | Nền bản đồ | OpenStreetMap tiles | Giữ dòng bản quyền **© OpenStreetMap contributors** do Leaflet hiển thị ở góc bản đồ (**yêu cầu của giấy phép dữ liệu**, không phải ghi tên người làm); dùng ở mức nhẹ |
-| Ranh giới 126 phường/xã | `[điền sau P1-T1]` | Theo giấy phép của nguồn (nếu từ OSM: **ODbL**) |
+| Ranh giới 126 phường/xã | [`thanglequoc/vietnamese-provinces-database`](https://github.com/thanglequoc/vietnamese-provinces-database) (`v5.2.0`, `json/geojson/01_ha_noi/wards/`, gốc từ `sapnhap.bando.com.vn`) | MIT License (repo); ghi rõ nguồn dữ liệu gốc `sapnhap.bando.com.vn` (NXB Tài nguyên, Môi trường và Bản đồ Việt Nam) |
 | Nhà sách | OpenStreetMap (+ nguồn bổ sung) | **ODbL** |
 | Đường đi | Valhalla (demo FOSSGIS) trên dữ liệu OSM | Fair-use của máy chủ demo |
 

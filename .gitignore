@@ -1,0 +1,12 @@
+# Công cụ AI cục bộ (ngoài cấu trúc dự án)
+.agents/
+
+# Hệ điều hành & trình soạn thảo
+Thumbs.db
+.DS_Store
+.vscode/
+.idea/
+
+# Tạm & log
+*.log
+*.tmp

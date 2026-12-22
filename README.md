@@ -2,10 +2,8 @@
 
 > **Hệ thống WebGIS Thống kê & Tối ưu Lộ trình Nhà sách tại Hà Nội**
 
-- **Trạng thái:** Phase 0 (tài liệu & khung) — xem `docs/ROADMAP.md`
+- **Trạng thái:** Phase 0 (đã xong) → Phase 1 (`P1-T1`) — xem `docs/ROADMAP.md`
 - **Đặc điểm:** HTML5 + CSS3 + JavaScript thuần (ES Modules); **không** Docker / PostGIS / GeoServer / backend.
-
-> Vị trí chính thức của file này: `README.md` ở thư mục gốc dự án (đang để tạm trong `docs/`).
 
 ---
 
@@ -87,7 +85,7 @@ Chi tiết: `docs/ARCHITECTURE.md`.
 
 ## 7. Nguồn dữ liệu
 
-- **Ranh giới 126 phường/xã:** `[điền nguồn, ngày tải, phiên bản sau P1-T1]`.
+- **Ranh giới 126 phường/xã:** [`thanglequoc/vietnamese-provinces-database`](https://github.com/thanglequoc/vietnamese-provinces-database) (`v5.2.0`, kiểm chứng `2026-12-22`, `boundary_version: 126-xa-phuong-2025`, gồm 51 phường + 75 xã; MIT License cho repo, dữ liệu ranh giới gốc trích từ `sapnhap.bando.com.vn`). Chưa ghép & đơn giản hóa file (làm ở `P1-T2`).
 - **Nhà sách:** `[điền: OpenStreetMap (ngày tải) / nguồn bổ sung sau P1-T4]`. Mỗi bản ghi có `source` và `data_status` — xem `data/DATA_SCHEMA.md`.
 - Banner **"Đang dùng dữ liệu mẫu"** nghĩa là dữ liệu đang hiển thị **không phải dữ liệu thật** — cách thay: `data/DATA_SCHEMA.md` §8.
 - Bản đồ nền và dữ liệu lấy từ **OpenStreetMap** (giấy phép ODbL): dòng bản quyền ở góc bản đồ được giữ lại theo yêu cầu của giấy phép.
