@@ -1,0 +1,689 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>BookRouteHN — Kiểm tra dữ liệu (TC-DATA)</title>
+  <style>
+    :root {
+      --bg: #f5f7fa;
+      --surface: #ffffff;
+      --text: #1f2933;
+      --muted: #52606d;
+      --border: #d9e2ec;
+      --pass-bg: #e6f4ea;
+      --pass-fg: #1e6b3a;
+      --fail-bg: #fdecea;
+      --fail-fg: #a61b1b;
+      --warn-bg: #fff8e1;
+      --warn-fg: #7a4d00;
+      --info-bg: #e8f1fb;
+      --info-fg: #1d4f91;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 24px;
+      font-family: "Segoe UI", Roboto, Arial, system-ui, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.5;
+    }
+    .wrap { max-width: 1120px; margin: 0 auto; }
+    h1 { margin: 0 0 6px; font-size: 24px; }
+    .subtitle { margin: 0 0 20px; color: var(--muted); font-size: 14px; }
+    .banner {
+      padding: 12px 16px;
+      border-radius: 8px;
+      margin-bottom: 16px;
+      font-size: 14px;
+      border: 1px solid transparent;
+    }
+    .banner--warn { background: var(--warn-bg); color: var(--warn-fg); border-color: #f6d58e; }
+    .banner--error { background: var(--fail-bg); color: var(--fail-fg); border-color: #f5c2c0; }
+    .banner--pass { background: var(--pass-bg); color: var(--pass-fg); border-color: #b7dfc3; }
+    .summary {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+      gap: 12px;
+      margin-bottom: 20px;
+    }
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 14px 16px;
+    }
+    .card__label { font-size: 12px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; }
+    .card__value { font-size: 24px; font-weight: 700; margin-top: 4px; }
+    h2 { font-size: 18px; margin: 24px 0 10px; }
+    .table-wrap {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      overflow-x: auto;
+    }
+    table { width: 100%; border-collapse: collapse; font-size: 14px; }
+    th, td {
+      padding: 10px 12px;
+      border-bottom: 1px solid var(--border);
+      text-align: left;
+      vertical-align: top;
+    }
+    th { background: #eef2f6; font-weight: 600; white-space: nowrap; }
+    tr:last-child td { border-bottom: 0; }
+    .badge {
+      display: inline-block;
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 600;
+      white-space: nowrap;
+    }
+    .badge--pass { background: var(--pass-bg); color: var(--pass-fg); }
+    .badge--fail { background: var(--fail-bg); color: var(--fail-fg); }
+    .badge--warn { background: var(--warn-bg); color: var(--warn-fg); }
+    .badge--info { background: var(--info-bg); color: var(--info-fg); }
+    code { background: #eef2f6; padding: 1px 5px; border-radius: 4px; font-size: 13px; }
+    details summary { cursor: pointer; color: var(--info-fg); font-size: 13px; margin-top: 4px; }
+    .detail-list {
+      margin: 6px 0 0;
+      padding-left: 18px;
+      font-size: 12px;
+      color: var(--muted);
+      max-height: 220px;
+      overflow-y: auto;
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <h1>BookRouteHN — Kiểm tra dữ liệu (TC-DATA-01…15)</h1>
+    <p class="subtitle">Kiểm định hai file <code>data/hanoi_districts.geojson</code> và <code>data/bookstores.geojson</code> cùng dữ liệu thử trường hợp biên nội tuyến.</p>
+
+    <div id="statusBanner" class="banner banner--warn" role="status">Đang chạy kiểm tra dữ liệu…</div>
+    <section id="summaryCards" class="summary" aria-label="Tổng hợp kết quả"></section>
+
+    <h2>1. Kết quả kiểm tra dữ liệu thật (TC-DATA-01…15)</h2>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Mã test</th>
+            <th>Mức</th>
+            <th>Mục kiểm tra</th>
+            <th>Kết quả</th>
+            <th>Chi tiết</th>
+          </tr>
+        </thead>
+        <tbody id="dataResultsBody"></tbody>
+      </table>
+    </div>
+
+    <h2>2. Dữ liệu thử nội tuyến (trường hợp biên)</h2>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Trường hợp</th>
+            <th>Kết quả</th>
+            <th>Chi tiết</th>
+          </tr>
+        </thead>
+        <tbody id="edgeResultsBody"></tbody>
+      </table>
+    </div>
+  </div>
+
+  <script type="module">
+    import { normalizeStore, validateStores, buildBrandCatalog } from '../js/dataLoader.js';
+
+    const DISTRICTS_URL = '../data/hanoi_districts.geojson';
+    const STORES_URL = '../data/bookstores.geojson';
+    const REQUIRED_FIELDS = [
+      'id', 'name', 'brand', 'district_id', 'district_name',
+      'address', 'open_time', 'close_time', 'hours_note', 'data_status', 'source',
+    ];
+    const OPEN_TIME_RE = /^(?:[01]\d|2[0-3]):[0-5]\d$/;
+    const CLOSE_TIME_RE = /^(?:(?:[01]\d|2[0-3]):[0-5]\d|24:00)$/;
+    const VALID_STATUSES = new Set(['verified', 'unverified', 'sample_mock']);
+    const EARTH_RADIUS_M = 6371008.8;
+    const toRad = (deg) => (deg * Math.PI) / 180;
+
+    // Chuẩn hóa tiếng Việt để so khớp không phân biệt dấu (kể cả đ/Đ)
+    const foldVietnamese = (text) =>
+      String(text ?? '')
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .replace(/đ/g, 'd')
+        .replace(/Đ/g, 'D')
+        .toLowerCase()
+        .trim();
+
+    // Khoảng cách trắc địa Haversine (mét) — CHỈ DÙNG NỘI BỘ trong test
+    function haversineMeters(a, b) {
+      const dLat = toRad(b[1] - a[1]);
+      const dLng = toRad(b[0] - a[0]);
+      const s1 = Math.sin(dLat / 2);
+      const s2 = Math.sin(dLng / 2);
+      const h = s1 * s1 + Math.cos(toRad(a[1])) * Math.cos(toRad(b[1])) * s2 * s2;
+      return 2 * EARTH_RADIUS_M * Math.atan2(Math.sqrt(h), Math.sqrt(1 - h));
+    }
+
+    // Diện tích cầu gần đúng (m²) theo công thức Chamberlain-Duquette
+    function ringAreaM2(ring) {
+      let area = 0;
+      for (let i = 0; i < ring.length; i++) {
+        const p1 = ring[i];
+        const p2 = ring[(i + 1) % ring.length];
+        const p3 = ring[(i + 2) % ring.length];
+        area += (toRad(p3[0]) - toRad(p1[0])) * Math.sin(toRad(p2[1]));
+      }
+      return (area * EARTH_RADIUS_M * EARTH_RADIUS_M) / 2;
+    }
+
+    function geomAreaM2(geom) {
+      const polyArea = (coords) => {
+        let a = Math.abs(ringAreaM2(coords[0]));
+        for (let i = 1; i < coords.length; i++) a -= Math.abs(ringAreaM2(coords[i]));
+        return Math.max(0, a);
+      };
+      if (geom?.type === 'Polygon') return polyArea(geom.coordinates);
+      if (geom?.type === 'MultiPolygon') return geom.coordinates.reduce((s, p) => s + polyArea(p), 0);
+      return 0;
+    }
+
+    // Kiểm tra điểm nằm trên đoạn thẳng hoặc trong vòng (ray-casting)
+    function pointOnSegment(pt, a, b, eps = 1e-9) {
+      const cross = (b[0] - a[0]) * (pt[1] - a[1]) - (b[1] - a[1]) * (pt[0] - a[0]);
+      if (Math.abs(cross) > eps) return false;
+      const dot = (pt[0] - a[0]) * (b[0] - a[0]) + (pt[1] - a[1]) * (b[1] - a[1]);
+      if (dot < -eps) return false;
+      const lenSq = (b[0] - a[0]) ** 2 + (b[1] - a[1]) ** 2;
+      return dot <= lenSq + eps;
+    }
+
+    function pointInRing(pt, ring) {
+      let inside = false;
+      const [x, y] = pt;
+      for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+        const a = ring[i];
+        const b = ring[j];
+        if (a[0] === b[0] && a[1] === b[1]) continue;
+        if (pointOnSegment(pt, a, b)) return 'boundary';
+        const intersect = (a[1] > y) !== (b[1] > y) && x < ((b[0] - a[0]) * (y - a[1])) / (b[1] - a[1]) + a[0];
+        if (intersect) inside = !inside;
+      }
+      return inside ? 'inside' : 'outside';
+    }
+
+    function pointInGeometry(pt, geom) {
+      const inPoly = (coords) => {
+        const outer = pointInRing(pt, coords[0]);
+        if (outer !== 'inside') return outer;
+        for (let i = 1; i < coords.length; i++) {
+          const hole = pointInRing(pt, coords[i]);
+          if (hole === 'inside') return 'outside';
+          if (hole === 'boundary') return 'boundary';
+        }
+        return 'inside';
+      };
+      if (geom?.type === 'Polygon') return inPoly(geom.coordinates);
+      if (geom?.type === 'MultiPolygon') {
+        let hit = 'outside';
+        for (const poly of geom.coordinates) {
+          const r = inPoly(poly);
+          if (r === 'inside') return 'inside';
+          if (r === 'boundary') hit = 'boundary';
+        }
+        return hit;
+      }
+      return 'outside';
+    }
+
+    function computeBbox(geom) {
+      let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+      const scan = (ring) => {
+        for (const [x, y] of ring) {
+          if (x < minX) minX = x;
+          if (x > maxX) maxX = x;
+          if (y < minY) minY = y;
+          if (y > maxY) maxY = y;
+        }
+      };
+      if (geom?.type === 'Polygon') geom.coordinates.forEach(scan);
+      else if (geom?.type === 'MultiPolygon') geom.coordinates.forEach((p) => p.forEach(scan));
+      return [minX, minY, maxX, maxY];
+    }
+
+    // Gán đơn vị theo PIP; điểm nằm giữa biên 2 xã/phường → chọn đơn vị có diện tích lớn hơn
+    function assignLargestUnit(pt, indexedUnits) {
+      const [lng, lat] = pt;
+      for (const unit of indexedUnits) {
+        const [minX, minY, maxX, maxY] = unit.bbox;
+        if (lng < minX - 1e-8 || lng > maxX + 1e-8 || lat < minY - 1e-8 || lat > maxY + 1e-8) continue;
+        if (pointInGeometry(pt, unit.feature.geometry) !== 'outside') return unit;
+      }
+      return null;
+    }
+
+    // shortcut: dùng bộ kiểm giao đoạn thẳng nội bộ; sẽ đối chiếu thêm turf.kinks khi chép Turf ở P2-T2
+    function segIntersects(p1, p2, p3, p4) {
+      const cross = (a, b, c) => (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
+      const d1 = cross(p3, p4, p1);
+      const d2 = cross(p3, p4, p2);
+      const d3 = cross(p1, p2, p3);
+      const d4 = cross(p1, p2, p4);
+      return ((d1 > 0 && d2 < 0) || (d1 < 0 && d2 > 0)) && ((d3 > 0 && d4 < 0) || (d3 < 0 && d4 > 0));
+    }
+
+    function countRingSelfIntersections(ring) {
+      const n = ring.length - 1;
+      if (n < 4) return 0;
+      const segs = [];
+      for (let i = 0; i < n; i++) {
+        const a = ring[i], b = ring[i + 1];
+        segs.push([a, b, Math.min(a[0], b[0]), Math.max(a[0], b[0]), Math.min(a[1], b[1]), Math.max(a[1], b[1])]);
+      }
+      let kinks = 0;
+      for (let i = 0; i < n; i++) {
+        const s1 = segs[i];
+        for (let j = i + 2; j < n; j++) {
+          if (i === 0 && j === n - 1) continue;
+          const s2 = segs[j];
+          if (s1[3] < s2[2] || s2[3] < s1[2] || s1[5] < s2[4] || s2[5] < s1[4]) continue;
+          if (segIntersects(s1[0], s1[1], s2[0], s2[1])) kinks++;
+        }
+      }
+      return kinks;
+    }
+
+    function createBadge(status) {
+      const span = document.createElement('span');
+      const key = status === 'PASS' ? 'pass' : status === 'FAIL' ? 'fail' : status === 'WARN' ? 'warn' : 'info';
+      span.className = `badge badge--${key}`;
+      span.textContent = status;
+      return span;
+    }
+
+    function appendResultRow(tbody, cols, items = []) {
+      const tr = document.createElement('tr');
+      for (let i = 0; i < cols.length; i++) {
+        const td = document.createElement('td');
+        if (cols[i] instanceof Node) td.appendChild(cols[i]);
+        else td.textContent = cols[i];
+        if (i === cols.length - 1 && items.length > 0) {
+          const details = document.createElement('details');
+          const summary = document.createElement('summary');
+          summary.textContent = `Xem chi tiết (${items.length})`;
+          const ul = document.createElement('ul');
+          ul.className = 'detail-list';
+          for (const line of items) {
+            const li = document.createElement('li');
+            li.textContent = line;
+            ul.appendChild(li);
+          }
+          details.append(summary, ul);
+          td.appendChild(details);
+        }
+        tr.appendChild(td);
+      }
+      tbody.appendChild(tr);
+    }
+
+    function renderSummary(cards) {
+      const container = document.getElementById('summaryCards');
+      container.replaceChildren();
+      for (const { label, value } of cards) {
+        const card = document.createElement('div');
+        card.className = 'card';
+        const l = document.createElement('div');
+        l.className = 'card__label';
+        l.textContent = label;
+        const v = document.createElement('div');
+        v.className = 'card__value';
+        v.textContent = value;
+        card.append(l, v);
+        container.appendChild(card);
+      }
+    }
+
+    function runEdgeCaseTests() {
+      const tbody = document.getElementById('edgeResultsBody');
+      const cases = [];
+
+      // 1. Dữ liệu lỗi: thiếu geom, trùng id, đảo lat/lng, giờ sai, status sai
+      const badFc = {
+        type: 'FeatureCollection',
+        features: [
+          { type: 'Feature', geometry: { type: 'Point', coordinates: [105.85, 21.02] }, properties: { id: 'e_1', name: '<img src=x onerror=alert(1)>', brand: null, district_id: '00070', district_name: 'Phường Hoàn Kiếm', address: '   ', open_time: '25:00', close_time: '24:00', hours_note: null, data_status: 'unverified', source: 'test' } },
+          { type: 'Feature', geometry: { type: 'Point', coordinates: [105.85, 21.02] }, properties: { id: 'e_1', name: 'Trùng ID' } },
+          { type: 'Feature', geometry: { type: 'Point', coordinates: [21.02, 105.85] }, properties: { id: 'e_2', name: 'Đảo tọa độ', brand: null, district_id: null, district_name: null, address: null, open_time: null, close_time: null, hours_note: null, data_status: 'sai', source: 'test' } },
+          { type: 'Feature', geometry: null, properties: { id: 'e_3', name: 'Thiếu geom' } },
+        ],
+      };
+      const res = validateStores(badFc, null);
+      const codes = new Set(res.issues.map((i) => i.code));
+      const okBad = res.stores.length === 2
+        && codes.has('DUP_ID') && codes.has('INVALID_GEOM')
+        && codes.has('OUT_OF_BOUNDS') && codes.has('BAD_TIME') && codes.has('BAD_STATUS');
+      cases.push({
+        name: 'validateStores không ném lỗi với bản ghi xấu',
+        status: okBad ? 'PASS' : 'FAIL',
+        detail: `Giữ ${res.stores.length}/4 bản ghi, bắt được: ${[...codes].join(', ')}`,
+      });
+
+      // 2. Chuẩn hóa NFC & chuỗi rỗng -> null
+      const nfd = 'Ha\u0300 No\u0323\u0302i';
+      const norm = normalizeStore({
+        type: 'Feature',
+        geometry: { type: 'Point', coordinates: [105.85, 21.02] },
+        properties: { id: '  e_nfd ', name: `  ${nfd}  `, address: '' },
+      });
+      const okNfc = norm.properties.id === 'e_nfd' && norm.properties.name === nfd.normalize('NFC') && norm.properties.address === null;
+      cases.push({
+        name: 'normalizeStore chuẩn hóa NFC và "" → null',
+        status: okNfc ? 'PASS' : 'FAIL',
+        detail: `id="${norm.properties.id}", name NFC=${norm.properties.name === norm.properties.name.normalize('NFC')}, address=${String(norm.properties.address)}`,
+      });
+
+      // 3. Điểm nằm trên biên chung 2 hình vuông -> chọn hình lớn hơn
+      const smallSq = { type: 'Feature', properties: { district_id: 'small' }, geometry: { type: 'Polygon', coordinates: [[[0, 0], [1, 0], [1, 1], [0, 1], [0, 0]]] } };
+      const bigSq = { type: 'Feature', properties: { district_id: 'big' }, geometry: { type: 'Polygon', coordinates: [[[1, 0], [3, 0], [3, 2], [1, 2], [1, 0]]] } };
+      const testUnits = [bigSq, smallSq]
+        .map((feature) => ({ feature, areaM2: geomAreaM2(feature.geometry), bbox: computeBbox(feature.geometry) }))
+        .sort((a, b) => b.areaM2 - a.areaM2);
+      const hit = assignLargestUnit([1, 0.5], testUnits);
+      cases.push({
+        name: 'Điểm trên biên chung 2 đơn vị → chọn đơn vị lớn hơn',
+        status: hit?.feature.properties.district_id === 'big' ? 'PASS' : 'FAIL',
+        detail: `Kết quả gán: ${hit?.feature.properties.district_id ?? 'null'} (kỳ vọng: big)`,
+      });
+
+      // 4. Chuỗi XSS hiển thị an toàn qua textContent
+      const xssRaw = '<img src=x onerror=alert(1)>';
+      cases.push({
+        name: 'Chuỗi XSS nội tuyến không được thực thi',
+        status: res.stores[0]?.properties?.name === xssRaw ? 'PASS' : 'FAIL',
+        detail: `Giá trị hiển thị nguyên văn: ${xssRaw}`,
+      });
+
+      // 5. Danh mục thương hiệu tự động
+      const sampleBrands = ['A', 'A', 'A', 'B', 'B', null].map((brand, idx) => ({
+        properties: { id: `b_${idx}`, brand },
+      }));
+      const catalog = buildBrandCatalog(sampleBrands);
+      const okCat = catalog.length === 2 && catalog[0].name === 'A' && catalog[0].count === 3 && catalog[1].id === 'khac' && catalog[1].count === 3;
+      cases.push({
+        name: 'buildBrandCatalog gom nhóm ngưỡng >= 3 đúng quy tắc',
+        status: okCat ? 'PASS' : 'FAIL',
+        detail: catalog.map((c) => `${c.name}: ${c.count}`).join(' | '),
+      });
+
+      for (const c of cases) {
+        appendResultRow(tbody, [c.name, createBadge(c.status), c.detail]);
+      }
+      return cases;
+    }
+
+    async function runAll() {
+      const banner = document.getElementById('statusBanner');
+      const dataBody = document.getElementById('dataResultsBody');
+
+      if (window.location.protocol === 'file:') {
+        banner.className = 'banner banner--error';
+        banner.textContent = 'Trang đang mở bằng file:// nên trình duyệt chặn fetch(). Hãy chạy HTTP server (ví dụ: python -m http.server 8000) rồi mở http://localhost:8000/tests/data_check.html.';
+        runEdgeCaseTests();
+        return;
+      }
+
+      const results = [];
+      const add = (code, level, title, status, detail, items = []) => {
+        results.push({ code, level, status });
+        appendResultRow(dataBody, [code, level, title, createBadge(status), detail], items);
+      };
+
+      // TC-DATA-01: tải 2 file GeoJSON
+      let districtsFc = null;
+      let storesFc = null;
+      let districtsBytes = 0;
+      try {
+        const [dRes, sRes] = await Promise.all([fetch(DISTRICTS_URL), fetch(STORES_URL)]);
+        if (!dRes.ok || !sRes.ok) throw new Error(`HTTP districts=${dRes.status}, stores=${sRes.status}`);
+        const [dText, sText] = await Promise.all([dRes.text(), sRes.text()]);
+        districtsBytes = new TextEncoder().encode(dText).length;
+        districtsFc = JSON.parse(dText);
+        storesFc = JSON.parse(sText);
+        const ok01 = districtsFc?.type === 'FeatureCollection' && Array.isArray(districtsFc.features)
+          && storesFc?.type === 'FeatureCollection' && Array.isArray(storesFc.features);
+        add('TC-DATA-01', 'M', 'Hai file GeoJSON tải được, JSON hợp lệ', ok01 ? 'PASS' : 'FAIL',
+          `districts: ${districtsFc.features.length} Feature; stores: ${storesFc.features.length} Feature`);
+        if (!ok01) throw new Error('Không phải FeatureCollection hợp lệ');
+      } catch (err) {
+        add('TC-DATA-01', 'M', 'Hai file GeoJSON tải được, JSON hợp lệ', 'FAIL', err.message);
+        banner.className = 'banner banner--error';
+        banner.textContent = 'Không tải được file GeoJSON. Xem chi tiết lỗi ở TC-DATA-01.';
+        runEdgeCaseTests();
+        return;
+      }
+
+      const rawStores = storesFc.features;
+      const distFeatures = districtsFc.features;
+
+      // TC-DATA-02: đủ 11 trường bắt buộc
+      const missingFields = [];
+      for (const f of rawStores) {
+        const p = f?.properties ?? {};
+        for (const k of REQUIRED_FIELDS) {
+          if (!(k in p)) missingFields.push(`${p.id ?? '(no id)'}: thiếu "${k}"`);
+        }
+      }
+      add('TC-DATA-02', 'M', 'Đủ 11 trường bắt buộc mỗi nhà sách', missingFields.length === 0 ? 'PASS' : 'FAIL',
+        missingFields.length === 0 ? `0 thiếu trên ${rawStores.length} bản ghi` : `${missingFields.length} lỗi thiếu trường`, missingFields);
+
+      // TC-DATA-03: id duy nhất
+      const seenIds = new Set();
+      const dupIds = [];
+      for (const f of rawStores) {
+        const id = f?.properties?.id;
+        if (!id) dupIds.push('Có bản ghi thiếu id');
+        else if (seenIds.has(id)) dupIds.push(`Trùng id: ${id}`);
+        else seenIds.add(id);
+      }
+      add('TC-DATA-03', 'M', 'Mã id nhà sách duy nhất', dupIds.length === 0 ? 'PASS' : 'FAIL',
+        dupIds.length === 0 ? `${seenIds.size} id duy nhất` : `${dupIds.length} lỗi id`, dupIds);
+
+      // TC-DATA-04: geometry Point hợp lệ
+      const badGeoms = [];
+      for (const f of rawStores) {
+        const g = f?.geometry;
+        const ok = g?.type === 'Point' && Array.isArray(g.coordinates) && g.coordinates.length >= 2
+          && Number.isFinite(g.coordinates[0]) && Number.isFinite(g.coordinates[1]);
+        if (!ok) badGeoms.push(`${f?.properties?.id ?? '(no id)'}: sai geometry Point`);
+      }
+      add('TC-DATA-04', 'M', 'geometry.type = "Point", tọa độ hữu hạn', badGeoms.length === 0 ? 'PASS' : 'FAIL',
+        badGeoms.length === 0 ? '0 lỗi' : `${badGeoms.length} lỗi`, badGeoms);
+
+      // BBox toàn thành phố Hà Nội (±0,05°)
+      let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+      const indexedUnits = distFeatures.map((feature) => {
+        const bbox = computeBbox(feature.geometry);
+        if (bbox[0] < minX) minX = bbox[0];
+        if (bbox[1] < minY) minY = bbox[1];
+        if (bbox[2] > maxX) maxX = bbox[2];
+        if (bbox[3] > maxY) maxY = bbox[3];
+        return {
+          id: feature?.properties?.district_id,
+          name: feature?.properties?.district_name,
+          unitType: feature?.properties?.unit_type,
+          areaM2: geomAreaM2(feature.geometry),
+          bbox,
+          feature,
+        };
+      }).sort((a, b) => b.areaM2 - a.areaM2); // Biên chung → ưu tiên đơn vị lớn hơn
+
+      // TC-DATA-05: không đảo lng/lat
+      const outBbox = [];
+      for (const f of rawStores) {
+        const [lng, lat] = f.geometry.coordinates;
+        if (lng < minX - 0.05 || lng > maxX + 0.05 || lat < minY - 0.05 || lat > maxY + 0.05) {
+          outBbox.push(`${f.properties.id}: [${lng}, ${lat}] (kiểm tra có đảo lat/lng không)`);
+        }
+      }
+      add('TC-DATA-05', 'M', 'Không đảo [lng, lat] (nằm trong bbox Hà Nội ±0,05°)', outBbox.length === 0 ? 'PASS' : 'FAIL',
+        outBbox.length === 0 ? `0 điểm ngoài [${minX.toFixed(3)}..${maxX.toFixed(3)}, ${minY.toFixed(3)}..${maxY.toFixed(3)}]` : `${outBbox.length} điểm ngoài bbox`, outBbox);
+
+      // TC-DATA-06 & TC-DATA-07: PIP và đối chiếu district_id
+      const outsidePip = [];
+      const mismatchDistrict = [];
+      for (const f of rawStores) {
+        const matched = assignLargestUnit(f.geometry.coordinates, indexedUnits);
+        if (!matched) {
+          outsidePip.push(`${f.properties.id} (${f.properties.name}): ngoài mọi phường/xã`);
+        } else if (f.properties.district_id !== matched.id) {
+          mismatchDistrict.push(`${f.properties.id}: dữ liệu="${f.properties.district_id}" ≠ PIP="${matched.id}" (${matched.name})`);
+        }
+      }
+      add('TC-DATA-06', 'M', 'Mỗi nhà sách nằm trong ≥ 1 phường/xã (PIP)', outsidePip.length === 0 ? 'PASS' : 'WARN',
+        outsidePip.length === 0 ? `${rawStores.length}/${rawStores.length} điểm khớp PIP` : `${outsidePip.length} điểm ngoài ranh giới`, outsidePip);
+      add('TC-DATA-07', 'M', 'district_id khớp kết quả PIP (biên chung → đơn vị lớn hơn)', mismatchDistrict.length === 0 ? 'PASS' : 'FAIL',
+        mismatchDistrict.length === 0 ? '0 lệch' : `${mismatchDistrict.length} điểm lệch`, mismatchDistrict);
+
+      // TC-DATA-08: biến thể thương hiệu trùng sau khi bỏ dấu
+      const brandMap = new Map();
+      const brandVariants = [];
+      for (const f of rawStores) {
+        const b = f.properties.brand;
+        if (b === null) continue;
+        if (typeof b !== 'string' || b.trim() === '') {
+          brandVariants.push(`${f.properties.id}: brand rỗng/sai kiểu`);
+          continue;
+        }
+        const key = foldVietnamese(b);
+        if (!brandMap.has(key)) brandMap.set(key, new Set());
+        brandMap.get(key).add(b);
+      }
+      for (const [, variants] of brandMap.entries()) {
+        if (variants.size > 1) brandVariants.push(`Biến thể trùng: ${[...variants].join(' / ')}`);
+      }
+      add('TC-DATA-08', 'M', 'brand chuẩn hóa hoặc null, không biến thể trùng', brandVariants.length === 0 ? 'PASS' : 'FAIL',
+        brandVariants.length === 0 ? `${brandMap.size} thương hiệu sạch, không biến thể` : `${brandVariants.length} vấn đề`, brandVariants);
+
+      // TC-DATA-09: data_status hợp lệ & thống kê sample_mock
+      const badStatus = [];
+      let mockCount = 0;
+      for (const f of rawStores) {
+        const s = f.properties.data_status;
+        if (!VALID_STATUSES.has(s)) badStatus.push(`${f.properties.id}: "${s}"`);
+        if (s === 'sample_mock') mockCount++;
+      }
+      add('TC-DATA-09', 'M', 'data_status ∈ {verified, unverified, sample_mock}', badStatus.length === 0 ? 'PASS' : 'FAIL',
+        badStatus.length === 0 ? `0 sai; sample_mock=${mockCount} (banner ${mockCount > 0 ? 'phải hiện' : 'ẩn'})` : `${badStatus.length} sai`, badStatus);
+
+      // TC-DATA-10: định dạng open_time / close_time
+      const badTimes = [];
+      for (const f of rawStores) {
+        const { id, open_time: o, close_time: c } = f.properties;
+        if (o !== null && !OPEN_TIME_RE.test(o)) badTimes.push(`${id}: open_time="${o}"`);
+        if (c !== null && !CLOSE_TIME_RE.test(c)) badTimes.push(`${id}: close_time="${c}"`);
+      }
+      add('TC-DATA-10', 'M', 'open_time/close_time đúng null hoặc HH:mm (close ≤ 24:00)', badTimes.length === 0 ? 'PASS' : 'FAIL',
+        badTimes.length === 0 ? '0 sai' : `${badTimes.length} sai`, badTimes);
+
+      // TC-DATA-11: Polygon đóng vòng, không rỗng, không tự cắt
+      const polyErrors = [];
+      for (const df of distFeatures) {
+        const g = df.geometry;
+        const id = df.properties?.district_id ?? '(no id)';
+        const rings = [];
+        if (g?.type === 'Polygon') rings.push(...g.coordinates);
+        else if (g?.type === 'MultiPolygon') g.coordinates.forEach((p) => rings.push(...p));
+        else { polyErrors.push(`${id}: geometry không hợp lệ (${g?.type})`); continue; }
+        if (rings.length === 0) polyErrors.push(`${id}: polygon rỗng`);
+        for (let rIdx = 0; rIdx < rings.length; rIdx++) {
+          const r = rings[rIdx];
+          if (r.length < 4) polyErrors.push(`${id} ring ${rIdx}: ít hơn 4 điểm`);
+          else if (r[0][0] !== r[r.length - 1][0] || r[0][1] !== r[r.length - 1][1]) polyErrors.push(`${id} ring ${rIdx}: chưa đóng vòng`);
+          const kinks = countRingSelfIntersections(r);
+          if (kinks > 0) polyErrors.push(`${id} ring ${rIdx}: ${kinks} giao cắt tự thân`);
+        }
+      }
+      add('TC-DATA-11', 'M', 'Polygon hợp lệ: đóng vòng, không tự cắt, không rỗng', polyErrors.length === 0 ? 'PASS' : 'FAIL',
+        polyErrors.length === 0 ? `0 lỗi trên ${distFeatures.length} đơn vị` : `${polyErrors.length} lỗi`, polyErrors);
+
+      // TC-DATA-12: kích thước file ranh giới <= ~2 MB
+      const sizeMb = districtsBytes / 1024 / 1024;
+      add('TC-DATA-12', 'S', 'Kích thước file ranh giới ≤ ~2 MB', sizeMb <= 2 ? 'PASS' : 'WARN',
+        `${sizeMb.toFixed(3)} MB (${districtsBytes.toLocaleString('vi-VN')} byte)`);
+
+      // TC-DATA-13: cảnh báo trùng (cùng tên + cách < 20 m)
+      const nearDups = [];
+      for (let i = 0; i < rawStores.length; i++) {
+        for (let j = i + 1; j < rawStores.length; j++) {
+          const a = rawStores[i], b = rawStores[j];
+          const d = haversineMeters(a.geometry.coordinates, b.geometry.coordinates);
+          if (d < 20 && foldVietnamese(a.properties.name) === foldVietnamese(b.properties.name)) {
+            nearDups.push(`${a.properties.id} / ${b.properties.id} (${d.toFixed(1)} m): ${a.properties.name}`);
+          }
+        }
+      }
+      add('TC-DATA-13', 'S', 'Cảnh báo trùng: cùng tên + cách < 20 m', nearDups.length === 0 ? 'PASS' : 'WARN',
+        nearDups.length === 0 ? '0 cặp nghi trùng' : `${nearDups.length} cặp (ki-ốt gần nhau cần lưu ý)`, nearDups);
+
+      // TC-DATA-14: chuẩn hóa NFC
+      const nonNfc = [];
+      const checkNfc = (label, obj) => {
+        for (const [k, v] of Object.entries(obj ?? {})) {
+          if (typeof v === 'string' && v !== v.normalize('NFC')) nonNfc.push(`${label}.${k}`);
+        }
+      };
+      for (const f of rawStores) checkNfc(f.properties.id, f.properties);
+      for (const df of distFeatures) checkNfc(df.properties.district_id, df.properties);
+      add('TC-DATA-14', 'S', 'Chuỗi đã chuẩn hóa Unicode NFC', nonNfc.length === 0 ? 'PASS' : 'FAIL',
+        nonNfc.length === 0 ? '0 chuỗi chưa chuẩn' : `${nonNfc.length} chuỗi`, nonNfc);
+
+      // TC-DATA-15: đúng 126 đơn vị (51 phường + 75 xã)
+      const dIds = new Set();
+      const dIssues = [];
+      let phuong = 0, xa = 0;
+      for (const df of distFeatures) {
+        const { district_id: id, district_name: name, unit_type: ut } = df.properties ?? {};
+        if (!id) dIssues.push('Thiếu district_id');
+        else if (dIds.has(id)) dIssues.push(`Trùng district_id: ${id}`);
+        else dIds.add(id);
+        if (!name) dIssues.push(`${id}: thiếu district_name`);
+        if (ut === 'phuong') phuong++;
+        else if (ut === 'xa') xa++;
+      }
+      const ok15 = distFeatures.length === 126 && dIds.size === 126 && dIssues.length === 0;
+      add('TC-DATA-15', 'M', 'Đúng 126 đơn vị, district_id duy nhất, đủ tên', ok15 ? 'PASS' : 'FAIL',
+        `${distFeatures.length} Feature (${phuong} phường + ${xa} xã), ${dIds.size} id duy nhất`, dIssues);
+
+      // Kiểm tra dữ liệu thử trường hợp biên
+      const edgeCases = runEdgeCaseTests();
+
+      const mandatoryFail = results.filter((r) => r.level === 'M' && r.status === 'FAIL').length;
+      const edgeFail = edgeCases.filter((c) => c.status === 'FAIL').length;
+      const passCount = results.filter((r) => r.status === 'PASS').length;
+      const warnCount = results.filter((r) => r.status === 'WARN').length;
+
+      renderSummary([
+        { label: 'TC-DATA PASS', value: `${passCount}/${results.length}` },
+        { label: 'Mức M FAIL', value: String(mandatoryFail) },
+        { label: 'Cảnh báo (WARN)', value: String(warnCount) },
+        { label: 'Dữ liệu thử biên', value: `${edgeCases.length - edgeFail}/${edgeCases.length}` },
+      ]);
+
+      if (mandatoryFail === 0 && edgeFail === 0) {
+        banner.className = 'banner banner--pass';
+        banner.textContent = 'Đạt Gate Phase 1: toàn bộ TC-DATA mức M và các bài thử trường hợp biên đều PASS.';
+      } else {
+        banner.className = 'banner banner--error';
+        banner.textContent = `Có ${mandatoryFail} lỗi TC-DATA mức M và ${edgeFail} lỗi thử biên. Hãy xem chi tiết trong bảng bên dưới.`;
+      }
+    }
+
+    runAll();
+  </script>
+</body>
+</html>

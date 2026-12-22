@@ -98,7 +98,7 @@
 - **DoD:** gom `issues` (không ném lỗi vì 1 bản ghi); phát hiện `file://`; chuẩn hóa NFC/`''→null`; danh mục thương hiệu đúng quy tắc (≥ 3 điểm, tối đa 6, còn lại "khác"); phần kiểm tra là hàm thuần gọi được từ `tests/`.
 - **Phụ thuộc:** P1-T4
 
-### [P1-T6] Viết `tests/data_check.html` — [ ]
+### [P1-T6] Viết `tests/data_check.html` — [x]
 - **Mục tiêu:** trang kiểm tra dữ liệu + (sau này) hàm thuần.
 - **File tác động:** `tests/data_check.html`
 - **DoD:** bảng PASS/FAIL cho `TC-DATA-01…15`; liệt kê chi tiết điểm lỗi; có dữ liệu thử nội tuyến cho trường hợp biên; chạy được qua `http://localhost`.
