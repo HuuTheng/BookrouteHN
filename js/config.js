@@ -21,6 +21,16 @@ export const BRAND_COLORS = ['#D55E00', '#009E73', '#E69F00', '#CC79A7', '#7B329
 export const BRAND_OTHER = { id: 'khac', name: 'Nhà sách khác/độc lập', color: '#666666' };
 export const BRAND_MIN_STORES = 3;
 
+// Kiểu marker nhà sách (viền trắng 2 px để nổi trên nền Choropleth)
+export const MARKER_STYLE = {
+  radius: 7,
+  radiusSelected: 9,
+  color: '#ffffff',
+  weight: 2,
+  opacity: 1,
+  fillOpacity: 0.92,
+};
+
 // Cấu hình dịch vụ chỉ đường xe máy (Valhalla demo FOSSGIS — kiểm chứng lại ở P4-T4)
 export const ROUTER = {
   provider: 'valhalla',

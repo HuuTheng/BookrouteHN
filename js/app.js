@@ -4,9 +4,16 @@
  */
 
 import { DATA_URLS, UI_MESSAGES } from './config.js';
-import { loadAll } from './dataLoader.js';
+import { loadAll, buildBrandCatalog } from './dataLoader.js';
 import { assignUnits, countByUnit, densityByUnit, classBreaks } from './spatialAnalysis.js';
-import { initMap, renderChoropleth, fitToUnit, resetMapView } from './mapLayers.js';
+import {
+  initMap,
+  renderChoropleth,
+  renderMarkers,
+  setLayerVisibility,
+  fitToUnit,
+  resetMapView,
+} from './mapLayers.js';
 import {
   initUI,
   renderFilters,
@@ -21,7 +28,10 @@ const state = {
   data: { districts: null, stores: [], issues: [], brandCatalog: [] },
   filters: { brandIds: new Set(), unitId: null, query: '' },
   derived: { visibleStores: [], valuesForMap: new Map(), breaks: [], outside: 0, assignment: new Map() },
-  ui: { choroplethMode: 'count' },
+  ui: {
+    layers: { choropleth: true, markers: true, heatmap: false },
+    choroplethMode: 'count',
+  },
 };
 
 function recomputeAndRender(shouldFit = false) {
@@ -45,6 +55,7 @@ function recomputeAndRender(shouldFit = false) {
   renderChoropleth(districts, valuesForMap, breaks, mode, handleUnitClick, {
     selectedUnitId,
   });
+  renderMarkers(state.derived.visibleStores, { brandCatalog: state.data.brandCatalog });
   setChoroplethModeUI(mode);
   renderFilters(state.data.brandCatalog, districts.features, counts, selectedUnitId);
   renderStoreList(state.derived.visibleStores, state);
@@ -84,6 +95,12 @@ function handleChoroplethModeChange(mode) {
   recomputeAndRender(false);
 }
 
+function handleLayerToggle(layerName, isVisible) {
+  if (!(layerName in state.ui.layers)) return;
+  state.ui.layers[layerName] = Boolean(isVisible);
+  setLayerVisibility(layerName, isVisible);
+}
+
 /**
  * Khởi động ứng dụng: kiểm tra môi trường, nạp dữ liệu GeoJSON và gắn tương tác lọc phường/xã.
  */
@@ -92,6 +109,7 @@ export async function init() {
     onUnitSelect: handleUnitSelect,
     onResetFilters: handleResetFilters,
     onChoroplethModeChange: handleChoroplethModeChange,
+    onLayerToggle: handleLayerToggle,
   });
 
   if (window.location.protocol === 'file:') {
@@ -113,6 +131,7 @@ export async function init() {
     state.data.districts = districts;
     state.data.stores = stores;
     state.data.issues = issues;
+    state.data.brandCatalog = buildBrandCatalog(stores);
     state.derived.assignment = assignUnits(stores, districts);
     recomputeAndRender(false);
 

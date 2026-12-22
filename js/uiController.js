@@ -58,6 +58,21 @@ export function initUI(handlers = {}) {
       }
     });
   }
+
+  const toggleMap = [
+    ['toggleChoropleth', 'choropleth'],
+    ['toggleMarkers', 'markers'],
+    ['toggleHeatmap', 'heatmap'],
+  ];
+  for (const [elId, layerName] of toggleMap) {
+    const checkbox = document.getElementById(elId);
+    if (!checkbox) continue;
+    checkbox.addEventListener('change', () => {
+      if (typeof handlers.onLayerToggle === 'function') {
+        handlers.onLayerToggle(layerName, checkbox.checked);
+      }
+    });
+  }
 }
 
 /**

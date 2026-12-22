@@ -9,8 +9,10 @@ import {
   OSM_TILE_URL,
   OSM_ATTRIBUTION,
   MAP_PANES,
+  BRAND_OTHER,
+  MARKER_STYLE,
 } from './config.js';
-import { classOf } from './spatialAnalysis.js';
+import { classOf, foldVietnamese } from './spatialAnalysis.js';
 
 /**
  * Chuyển tọa độ từ GeoJSON/Turf ([kinh độ, vĩ độ]) sang Leaflet ([vĩ độ, kinh độ]).
@@ -137,7 +139,22 @@ function buildLegendElement(breaks, mode, palette) {
 
 let mapInstance = null;
 let choroplethLayer = null;
+let markerLayer = null;
 let legendControl = null;
+const layerVisibility = { choropleth: true, markers: true, heatmap: false };
+
+function toBrandId(name) {
+  return foldVietnamese(name)
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-|-$/g, '');
+}
+
+function resolveBrand(brandName, brandCatalog) {
+  if (!brandName) return BRAND_OTHER;
+  const slug = toBrandId(brandName);
+  const found = (brandCatalog ?? []).find((item) => item.id === slug);
+  return found ?? BRAND_OTHER;
+}
 
 /**
  * Khởi tạo bản đồ Leaflet tại tâm Hà Nội với nền OpenStreetMap và các pane theo thứ tự lớp.
@@ -256,11 +273,91 @@ export function renderChoropleth(
         },
       });
     },
-  }).addTo(mapInstance);
+  });
 
   legendControl = L.control({ position: 'bottomright' });
   legendControl.onAdd = () => buildLegendElement(breaks, mode, palette);
-  legendControl.addTo(mapInstance);
+
+  if (layerVisibility.choropleth) {
+    choroplethLayer.addTo(mapInstance);
+    legendControl.addTo(mapInstance);
+  }
+}
+
+/**
+ * Vẽ các marker nhà sách tô màu theo thương hiệu (nhóm "khác" màu xám), có viền trắng.
+ * Luôn clearLayers() trước khi vẽ lại để không bao giờ nhân đôi marker khi lọc.
+ * @param {object[]} stores Mảng Feature Point nhà sách đang hiển thị
+ * @param {{ brandCatalog?: Array, selectedIds?: Set<string> }} [ctx]
+ */
+export function renderMarkers(stores, ctx = {}) {
+  const L = window.L;
+  if (!L || !mapInstance) return;
+
+  if (!markerLayer) {
+    markerLayer = L.layerGroup();
+  }
+  markerLayer.clearLayers();
+
+  const brandCatalog = ctx.brandCatalog ?? [];
+  const selectedIds = ctx.selectedIds ?? null;
+
+  for (const store of stores ?? []) {
+    const coords = store?.geometry?.coordinates;
+    if (!Array.isArray(coords) || coords.length < 2) continue;
+    const props = store?.properties ?? {};
+    const brand = resolveBrand(props.brand, brandCatalog);
+    const isSelected = Boolean(selectedIds && selectedIds.has(props.id));
+
+    const marker = L.circleMarker(toLatLng(coords), {
+      pane: 'markerPane',
+      radius: isSelected ? MARKER_STYLE.radiusSelected : MARKER_STYLE.radius,
+      fillColor: brand.color,
+      color: MARKER_STYLE.color,
+      weight: MARKER_STYLE.weight,
+      opacity: MARKER_STYLE.opacity,
+      fillOpacity: MARKER_STYLE.fillOpacity,
+    });
+
+    // Tooltip nhẹ tạm thời; Popup đầy đủ với escapeHtml & 3 nút sẽ nối ở P3-T2
+    const safeName = escapeHtml(props.name ?? 'Nhà sách (chưa rõ tên)');
+    marker.bindTooltip(safeName, { direction: 'top', className: 'choro-tooltip' });
+    marker.addTo(markerLayer);
+  }
+
+  if (layerVisibility.markers) {
+    if (!mapInstance.hasLayer(markerLayer)) markerLayer.addTo(mapInstance);
+  } else if (mapInstance.hasLayer(markerLayer)) {
+    mapInstance.removeLayer(markerLayer);
+  }
+}
+
+/**
+ * Bật/tắt độc lập từng lớp bản đồ (choropleth kèm legend, marker nhà sách).
+ * @param {'choropleth'|'markers'|'heatmap'} layerName Tên lớp
+ * @param {boolean} isVisible Trạng thái hiển thị
+ */
+export function setLayerVisibility(layerName, isVisible) {
+  if (!mapInstance || !(layerName in layerVisibility)) return;
+  layerVisibility[layerName] = Boolean(isVisible);
+
+  if (layerName === 'choropleth') {
+    if (isVisible) {
+      if (choroplethLayer && !mapInstance.hasLayer(choroplethLayer)) choroplethLayer.addTo(mapInstance);
+      if (legendControl) legendControl.addTo(mapInstance);
+    } else {
+      if (choroplethLayer && mapInstance.hasLayer(choroplethLayer)) mapInstance.removeLayer(choroplethLayer);
+      if (legendControl) mapInstance.removeControl(legendControl);
+    }
+  }
+
+  if (layerName === 'markers' && markerLayer) {
+    if (isVisible) {
+      if (!mapInstance.hasLayer(markerLayer)) markerLayer.addTo(mapInstance);
+    } else if (mapInstance.hasLayer(markerLayer)) {
+      mapInstance.removeLayer(markerLayer);
+    }
+  }
 }
 
 /**

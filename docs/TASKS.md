@@ -154,7 +154,7 @@
 
 ## PHASE 3 — Heatmap + Popup + Bộ lọc
 
-### [P3-T1] Marker theo màu thương hiệu + layer toggle — [ ]
+### [P3-T1] Marker theo màu thương hiệu + layer toggle — [x]
 - **Mục tiêu:** FR-M5, FR-M7.
 - **File tác động:** `js/mapLayers.js`, `js/uiController.js`, `js/config.js`, `assets/css/style.css`
 - **DoD:** marker có viền trắng, màu theo thương hiệu (nhóm "khác" màu xám); bật/tắt lớp độc lập; `TC-UI-11` PASS; không nhân đôi marker khi lọc.
