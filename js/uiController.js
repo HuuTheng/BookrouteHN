@@ -584,11 +584,15 @@ export function renderRoutePanel(state = {}) {
   const isBusy = routing.status === 'loading';
   if (findRouteBtn) {
     findRouteBtn.disabled = !hasEndpoints || effectiveStopCount === 0 || isBusy;
+    findRouteBtn.textContent = isBusy ? 'Đang tìm đường…' : 'Tìm đường';
+    findRouteBtn.setAttribute('aria-busy', String(isBusy));
   }
 
-  // Thông báo trạng thái nhỏ khi chưa có bảng kết quả routing (kết quả thật nối ở P4-T8)
+  // Thông báo trạng thái nhỏ khi chưa có bảng kết quả routing (UI-10, UI-18)
   if (routeResultEl && !routing.result) {
     routeResultEl.className = routing.routeNotice ? 'banner banner--info' : 'placeholder-note';
+    routeResultEl.setAttribute('role', 'status');
+    routeResultEl.setAttribute('aria-live', 'polite');
     if (routing.routeNotice) {
       routeResultEl.textContent = routing.routeNotice;
     } else if (isRoundTrip && routing.start) {
@@ -708,11 +712,13 @@ export function renderRouteResult(result) {
 
   el.className = 'route-result';
   el.setAttribute('role', 'status');
+  el.setAttribute('aria-live', 'polite');
 
   const summary = document.createElement('div');
   summary.className = 'route-result__summary banner banner--success';
+  const stopCount = Array.isArray(result.order) ? result.order.length : Math.max(0, (result.legs ?? []).length - 1);
   const totalLine = document.createElement('p');
-  totalLine.textContent = `Tổng: ${formatRouteKm(result.totalKm)} · Thời gian: ${formatDurationVi(result.totalMinutes)}`;
+  totalLine.textContent = `Đã tìm lộ trình qua ${stopCount} nhà sách: ${formatRouteKm(result.totalKm)} · Thời gian: ${formatDurationVi(result.totalMinutes)}.`;
   summary.appendChild(totalLine);
 
   const note = document.createElement('p');

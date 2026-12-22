@@ -240,7 +240,7 @@
 
 ## PHASE 5 — Hoàn thiện UI & Kiểm thử toàn diện
 
-### [P5-T1] Trạng thái Loading / Empty / Error đầy đủ — [ ]
+### [P5-T1] Trạng thái Loading / Empty / Error đầy đủ — [x]
 - **Mục tiêu:** đối chiếu toàn bộ bảng UI-01…UI-19.
 - **File tác động:** `js/uiController.js`, `js/app.js`, `assets/css/style.css`
 - **DoD:** mọi thông điệp đã có và đúng; dùng `role="status"/"alert"`.
