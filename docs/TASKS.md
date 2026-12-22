@@ -74,7 +74,7 @@
 - **DoD:** chọn **một** nguồn; ghi `boundary_version`, nguồn, giấy phép, ngày tải; kiểm có đúng **126** đơn vị (51 phường + 75 xã). Nếu **không** có nguồn đủ tốt → **báo chủ dự án** để quyết định phương án dự phòng (không tự đổi).
 - **Phụ thuộc:** P0-T9
 
-### [P1-T2] Chuẩn bị `hanoi_districts.geojson` — [ ]
+### [P1-T2] Chuẩn bị `hanoi_districts.geojson` — [x]
 - **Mục tiêu:** file ranh giới sạch, đúng schema, đã đơn giản hóa.
 - **File tác động:** `data/hanoi_districts.geojson`
 - **DoD:** `district_id`/`district_name`/`unit_type` đủ và duy nhất; `metadata` đầy đủ; ≤ ~2 MB (hoặc có ghi chú); không hở/chồng lấn đáng kể bằng mắt; `TC-DATA-11/12/15` PASS.
