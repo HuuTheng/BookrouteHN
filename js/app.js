@@ -3,55 +3,105 @@
  * Kiểm tra môi trường chạy (file://, thư viện vendor) và khởi tạo bản đồ nền.
  */
 
-import { UI_MESSAGES } from './config.js';
-import { initMap } from './mapLayers.js';
+import { DATA_URLS, UI_MESSAGES } from './config.js';
+import { loadAll } from './dataLoader.js';
+import { assignUnits, countByUnit, classBreaks } from './spatialAnalysis.js';
+import { initMap, renderChoropleth, fitToUnit, resetMapView } from './mapLayers.js';
+import { initUI, renderFilters, renderStoreList, showMessage, setLoading } from './uiController.js';
 
-function showBanner(kind, text) {
-  const region = document.getElementById('bannerRegion');
-  if (!region) return;
-  const el = document.createElement('div');
-  el.className = `banner banner--${kind}`;
-  el.setAttribute('role', kind === 'error' ? 'alert' : 'status');
-  el.textContent = text;
-  region.appendChild(el);
+const state = {
+  data: { districts: null, stores: [], issues: [], brandCatalog: [] },
+  filters: { brandIds: new Set(), unitId: null, query: '' },
+  derived: { visibleStores: [], valuesForMap: new Map(), breaks: [], outside: 0, assignment: new Map() },
+  ui: { choroplethMode: 'count' },
+};
+
+function recomputeAndRender(shouldFit = false) {
+  const { districts, stores } = state.data;
+  if (!districts) return;
+
+  // Choropleth KHÔNG áp bộ lọc đơn vị để click 1 phường/xã không làm đơn vị khác về 0
+  const { counts, outside } = countByUnit(stores, state.derived.assignment, districts);
+  const breaks = classBreaks([...counts.values()], 4, 'equal');
+  state.derived.valuesForMap = counts;
+  state.derived.breaks = breaks;
+  state.derived.outside = outside;
+
+  const selectedUnitId = state.filters.unitId;
+  state.derived.visibleStores = selectedUnitId
+    ? stores.filter((s) => state.derived.assignment.get(s.properties.id) === selectedUnitId)
+    : stores;
+
+  renderChoropleth(districts, counts, breaks, state.ui.choroplethMode, handleUnitClick, {
+    selectedUnitId,
+  });
+  renderFilters(state.data.brandCatalog, districts.features, counts, selectedUnitId);
+  renderStoreList(state.derived.visibleStores, state);
+
+  if (shouldFit) {
+    if (selectedUnitId) {
+      const target = districts.features.find((f) => f.properties.district_id === selectedUnitId);
+      if (target) fitToUnit(target);
+    } else {
+      resetMapView();
+    }
+  }
 }
 
-function wireMobileDrawer() {
-  const sidebar = document.getElementById('sidebar');
-  const backdrop = document.getElementById('sidebarBackdrop');
-  const openBtn = document.getElementById('sidebarOpenBtn');
-  const closeBtn = document.getElementById('sidebarCloseBtn');
-  if (!sidebar || !backdrop || !openBtn || !closeBtn) return;
+function handleUnitClick(feature) {
+  const clickedId = feature?.properties?.district_id ?? null;
+  if (!clickedId) return;
+  // Click lại chính đơn vị đang chọn → hủy lọc
+  state.filters.unitId = state.filters.unitId === clickedId ? null : clickedId;
+  recomputeAndRender(true);
+}
 
-  const setOpen = (isOpen) => {
-    sidebar.classList.toggle('is-open', isOpen);
-    backdrop.classList.toggle('is-open', isOpen);
-    openBtn.setAttribute('aria-expanded', String(isOpen));
-  };
+function handleUnitSelect(unitId) {
+  state.filters.unitId = unitId || null;
+  recomputeAndRender(true);
+}
 
-  openBtn.addEventListener('click', () => setOpen(true));
-  closeBtn.addEventListener('click', () => setOpen(false));
-  backdrop.addEventListener('click', () => setOpen(false));
+function handleResetFilters() {
+  state.filters.unitId = null;
+  recomputeAndRender(true);
 }
 
 /**
- * Khởi động ứng dụng: kiểm tra giao thức file://, kiểm tra thư viện UMD rồi dựng bản đồ nền.
+ * Khởi động ứng dụng: kiểm tra môi trường, nạp dữ liệu GeoJSON và gắn tương tác lọc phường/xã.
  */
-export function init() {
-  wireMobileDrawer();
+export async function init() {
+  initUI({
+    onUnitSelect: handleUnitSelect,
+    onResetFilters: handleResetFilters,
+  });
 
   if (window.location.protocol === 'file:') {
-    showBanner('error', UI_MESSAGES.fileProtocol);
+    showMessage('error', UI_MESSAGES.fileProtocol);
     return;
   }
 
   if (!window.L || !window.turf || typeof window.L.heatLayer !== 'function') {
     console.error('[BookRouteHN] Thiếu thư viện UMD trong assets/vendor/.');
-    showBanner('error', UI_MESSAGES.missingVendor);
+    showMessage('error', UI_MESSAGES.missingVendor);
     return;
   }
 
   initMap('map');
+
+  setLoading(true, 'Đang tải dữ liệu bản đồ…');
+  try {
+    const { districts, stores, issues } = await loadAll(DATA_URLS);
+    state.data.districts = districts;
+    state.data.stores = stores;
+    state.data.issues = issues;
+    state.derived.assignment = assignUnits(stores, districts);
+    recomputeAndRender(false);
+  } catch (err) {
+    console.error('[BookRouteHN] Lỗi nạp dữ liệu:', err);
+    showMessage('error', err.message || 'Không tải được dữ liệu bản đồ. Hãy thử tải lại trang.');
+  } finally {
+    setLoading(false);
+  }
 }
 
 init();

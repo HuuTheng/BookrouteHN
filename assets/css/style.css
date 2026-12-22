@@ -478,6 +478,66 @@ select {
   }
 }
 
+/* ───────── Legend & tooltip Choropleth ───────── */
+.legend {
+  padding: var(--space-2) var(--space-3);
+  max-width: 240px;
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow-float);
+  font-size: var(--font-size-xs);
+  line-height: 1.45;
+  color: var(--color-text);
+}
+
+.legend__title {
+  margin: 0 0 var(--space-1);
+  font-size: var(--font-size-sm);
+  font-weight: 700;
+}
+
+.legend__list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.legend__item {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.legend__swatch {
+  width: 16px;
+  height: 12px;
+  flex-shrink: 0;
+  border: 1px solid var(--color-border-strong);
+  border-radius: 2px;
+}
+
+.legend__note {
+  margin: var(--space-1) 0 0;
+  padding-top: var(--space-1);
+  border-top: 1px solid var(--color-border);
+  color: var(--color-text-muted);
+}
+
+.choro-tooltip {
+  background: var(--color-surface);
+  color: var(--color-text);
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-sm);
+  box-shadow: var(--shadow-card);
+  font-family: var(--font-sans);
+  font-size: var(--font-size-xs);
+  padding: var(--space-1) var(--space-2);
+}
+
 /* ───────── Responsive (UI_UX_SPEC.md §9) ───────── */
 @media (max-width: 1023px) {
   .sidebar {

@@ -126,13 +126,13 @@
 - **DoD:** `TC-SPA-01…07` PASS; công thức có comment tiếng Việt; không đụng DOM/Leaflet; `distanceKm` không được dùng cho số liệu hiển thị.
 - **Phụ thuộc:** P1-T5
 
-### [P2-T4] Choropleth (số lượng) + Legend + hover — [ ]
+### [P2-T4] Choropleth (số lượng) + Legend + hover — [x]
 - **Mục tiêu:** vẽ ranh giới tô 5 cấp, Legend góc dưới phải, tooltip hover.
 - **File tác động:** `js/mapLayers.js`, `js/app.js`, `assets/css/style.css`
 - **DoD:** `TC-UI-01/02` PASS; Legend khớp màu; xử lý tất cả = 0; hiệu năng ổn với 126 đơn vị; không lỗi Console.
 - **Phụ thuộc:** P2-T2, P2-T3
 
-### [P2-T5] Click phường/xã → `fitBounds` + lọc; nút Bỏ lọc — [ ]
+### [P2-T5] Click phường/xã → `fitBounds` + lọc; nút Bỏ lọc — [x]
 - **Mục tiêu:** FR-M4, FR-F2; choropleth **không** áp bộ lọc đơn vị.
 - **File tác động:** `js/mapLayers.js`, `js/uiController.js`, `js/app.js`
 - **DoD:** `TC-UI-03/09` PASS; các đơn vị khác **không** về 0; UI-07 khi rỗng.

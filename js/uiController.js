@@ -1,0 +1,160 @@
+/**
+ * Điều khiển DOM sidebar và các sự kiện giao diện cho BookRouteHN.
+ * Không chạm Leaflet trực tiếp (theo docs/ARCHITECTURE.md §3–4).
+ */
+
+function wireMobileDrawer() {
+  const sidebar = document.getElementById('sidebar');
+  const backdrop = document.getElementById('sidebarBackdrop');
+  const openBtn = document.getElementById('sidebarOpenBtn');
+  const closeBtn = document.getElementById('sidebarCloseBtn');
+  if (!sidebar || !backdrop || !openBtn || !closeBtn) return;
+
+  const setOpen = (isOpen) => {
+    sidebar.classList.toggle('is-open', isOpen);
+    backdrop.classList.toggle('is-open', isOpen);
+    openBtn.setAttribute('aria-expanded', String(isOpen));
+  };
+
+  openBtn.addEventListener('click', () => setOpen(true));
+  closeBtn.addEventListener('click', () => setOpen(false));
+  backdrop.addEventListener('click', () => setOpen(false));
+}
+
+/**
+ * Khởi tạo các listener điều khiển sidebar.
+ * @param {{ onUnitSelect?: Function, onResetFilters?: Function }} [handlers]
+ */
+export function initUI(handlers = {}) {
+  wireMobileDrawer();
+
+  const unitSelect = document.getElementById('filterUnitSelect');
+  if (unitSelect) {
+    unitSelect.addEventListener('change', () => {
+      if (typeof handlers.onUnitSelect === 'function') {
+        handlers.onUnitSelect(unitSelect.value || null);
+      }
+    });
+  }
+
+  const resetBtn = document.getElementById('resetFiltersBtn');
+  if (resetBtn) {
+    resetBtn.addEventListener('click', () => {
+      if (typeof handlers.onResetFilters === 'function') {
+        handlers.onResetFilters();
+      }
+    });
+  }
+}
+
+/**
+ * Cập nhật bộ lọc dropdown phường/xã (kèm số lượng nhà sách hiện tại).
+ * Phần lọc thương hiệu sẽ được nối đầy đủ ở P3-T3.
+ * @param {Array} _brandCatalog Danh mục thương hiệu (chưa dùng ở P2-T5)
+ * @param {object[]} units Mảng Feature phường/xã
+ * @param {Map<string, number>} counts Số lượng theo district_id (chưa áp lọc đơn vị)
+ * @param {string|null} [selectedUnitId=null]
+ */
+export function renderFilters(_brandCatalog, units, counts, selectedUnitId = null) {
+  const unitSelect = document.getElementById('filterUnitSelect');
+  if (!unitSelect) return;
+
+  unitSelect.replaceChildren();
+  const allOpt = document.createElement('option');
+  allOpt.value = '';
+  allOpt.textContent = 'Tất cả phường/xã';
+  unitSelect.appendChild(allOpt);
+
+  const sorted = [...(units ?? [])].sort((a, b) =>
+    String(a?.properties?.district_name ?? '').localeCompare(
+      String(b?.properties?.district_name ?? ''),
+      'vi'
+    )
+  );
+
+  for (const unit of sorted) {
+    const id = unit?.properties?.district_id;
+    const name = unit?.properties?.district_name ?? 'Chưa xác định';
+    const count = counts?.get(id) ?? 0;
+    const opt = document.createElement('option');
+    opt.value = id;
+    opt.textContent = `${name} (${count})`;
+    unitSelect.appendChild(opt);
+  }
+
+  unitSelect.value = selectedUnitId ?? '';
+}
+
+/**
+ * Hiển thị danh sách nhà sách đang lọc trong sidebar.
+ * Khi đơn vị đang chọn có 0 nhà sách sẽ hiện thông báo UI-07.
+ * @param {object[]} stores Mảng Feature nhà sách visibleStores
+ * @param {object} [state] Trạng thái ứng dụng (filters.unitId, data.districts)
+ */
+export function renderStoreList(stores, state = {}) {
+  const countEl = document.getElementById('storeCountLabel');
+  const listEl = document.getElementById('storeList');
+  if (!listEl) return;
+
+  const items = stores ?? [];
+  if (countEl) countEl.textContent = `${items.length} nhà sách`;
+
+  const resetBtn = document.getElementById('resetFiltersBtn');
+  const unitId = state?.filters?.unitId ?? null;
+  if (resetBtn) {
+    resetBtn.textContent = unitId ? 'Bỏ lọc phường/xã' : 'Đặt lại bộ lọc';
+  }
+
+  listEl.replaceChildren();
+  if (items.length === 0) {
+    const li = document.createElement('li');
+    li.className = 'banner banner--info';
+    if (unitId) {
+      const unit = state?.data?.districts?.features?.find(
+        (f) => f?.properties?.district_id === unitId
+      );
+      const unitName = unit?.properties?.district_name ?? 'Phường/xã này';
+      li.textContent = `${unitName} chưa có nhà sách nào trong dữ liệu.`;
+    } else {
+      li.textContent = 'Không có nhà sách nào khớp bộ lọc. Hãy thử bỏ bớt bộ lọc.';
+    }
+    listEl.appendChild(li);
+    return;
+  }
+
+  for (const store of items) {
+    const props = store?.properties ?? {};
+    const li = document.createElement('li');
+    li.className = 'banner banner--info';
+    li.textContent = `${props.name ?? 'Nhà sách (chưa rõ tên)'} — ${props.district_name ?? 'Chưa xác định'}`;
+    listEl.appendChild(li);
+  }
+}
+
+/**
+ * Hiện thông báo ở vùng banner cố định của sidebar (dùng textContent để chống XSS).
+ * @param {'info'|'warn'|'error'|'success'} kind Loại thông báo
+ * @param {string} text Nội dung tiếng Việt
+ */
+export function showMessage(kind, text) {
+  const region = document.getElementById('bannerRegion');
+  if (!region) return;
+  const el = document.createElement('div');
+  el.className = `banner banner--${kind}`;
+  el.setAttribute('role', kind === 'error' ? 'alert' : 'status');
+  el.textContent = text;
+  region.appendChild(el);
+}
+
+/**
+ * Bật/tắt lớp phủ đang tải trên bản đồ.
+ * @param {boolean} isLoading
+ * @param {string} [label]
+ */
+export function setLoading(isLoading, label = 'Đang tải dữ liệu bản đồ…') {
+  const overlay = document.getElementById('loadingOverlay');
+  const labelEl = document.getElementById('loadingLabel');
+  if (!overlay) return;
+  if (labelEl) labelEl.textContent = label;
+  overlay.classList.toggle('is-hidden', !isLoading);
+}
