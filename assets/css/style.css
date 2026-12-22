@@ -833,4 +833,21 @@ select {
   .layer-toggle {
     min-height: var(--touch-min);
   }
+
+  .legend {
+    max-width: 180px;
+    padding: var(--space-1) var(--space-2);
+  }
+
+  .legend__note {
+    display: none;
+  }
+
+  .br-popup .leaflet-popup-content {
+    max-width: 82vw;
+  }
+
+  .popup__actions-row {
+    grid-template-columns: 1fr;
+  }
 }
