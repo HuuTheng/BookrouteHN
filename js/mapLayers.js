@@ -279,6 +279,7 @@ let mapInstance = null;
 let choroplethLayer = null;
 let markerLayer = null;
 let heatLayer = null;
+let routeLayer = null;
 let startMarker = null;
 let endMarker = null;
 let legendControl = null;
@@ -690,6 +691,64 @@ export function setStartEnd(start, end) {
 
   if (start) startMarker = addPin('start', start, 'A', 'start', false);
   if (end) endMarker = addPin('end', end, 'B', 'end', isSamePos);
+}
+
+/**
+ * Xóa lớp lộ trình hiện tại khỏi bản đồ (cả đường bộ lẫn đường nét đứt fallback).
+ */
+export function clearRoute() {
+  if (!mapInstance || !routeLayer) return;
+  routeLayer.clearLayers();
+  if (mapInstance.hasLayer(routeLayer)) {
+    mapInstance.removeLayer(routeLayer);
+  }
+}
+
+/**
+ * Vẽ lộ trình trên pane routePane:
+ *  - mode = 'road': nét liền bám đường phố thực tế (xe máy).
+ *  - mode = 'fallback': đường nối thẳng nét đứt cảnh báo (KHÔNG phải đường đi thực tế).
+ * @param {{ mode?: 'road'|'fallback', geometryLatLng?: [number, number][] }|null} result
+ */
+export function drawRoute(result) {
+  const L = window.L;
+  if (!L || !mapInstance) return;
+
+  clearRoute();
+  const coords = result?.geometryLatLng;
+  if (!Array.isArray(coords) || coords.length < 2) return;
+
+  if (!routeLayer) {
+    routeLayer = L.layerGroup();
+  }
+
+  const isFallback = result.mode === 'fallback';
+  const strokeColor = isFallback
+    ? readThemeVar('--color-warn', '#b45309')
+    : readThemeVar('--color-route', readThemeVar('--color-primary', '#1d4ed8'));
+
+  const polyline = L.polyline(coords, {
+    pane: 'routePane',
+    color: strokeColor,
+    weight: isFallback ? 3 : 4.5,
+    opacity: isFallback ? 0.85 : 0.9,
+    dashArray: isFallback ? '8 8' : null,
+  });
+
+  if (isFallback) {
+    polyline.bindTooltip(
+      escapeHtml('Đường nối thẳng dự phòng — KHÔNG phải đường đi thực tế'),
+      { sticky: true, className: 'choro-tooltip' }
+    );
+  }
+
+  polyline.addTo(routeLayer);
+  routeLayer.addTo(mapInstance);
+
+  const bounds = polyline.getBounds();
+  if (bounds.isValid()) {
+    mapInstance.fitBounds(bounds, { padding: [36, 36], maxZoom: 16 });
+  }
 }
 
 /**

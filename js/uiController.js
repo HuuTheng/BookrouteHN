@@ -171,6 +171,21 @@ export function initUI(handlers = {}) {
     clearRouteBtn.addEventListener('click', () => handlers.onClearRoute?.());
   }
 
+  const findRouteBtn = document.getElementById('findRouteBtn');
+  if (findRouteBtn) {
+    findRouteBtn.addEventListener('click', () => handlers.onFindRoute?.());
+  }
+
+  // Nút "Thử lại" trong vùng kết quả lộ trình (khi fallback)
+  const routeResultEl = document.getElementById('routeResult');
+  if (routeResultEl) {
+    routeResultEl.addEventListener('click', (ev) => {
+      const retryBtn = ev.target?.closest?.('[data-action="retry-route"]');
+      if (!retryBtn) return;
+      handlers.onFindRoute?.();
+    });
+  }
+
   // Phím Esc hủy chế độ chọn điểm trên bản đồ
   document.addEventListener('keydown', (ev) => {
     if (ev.key === 'Escape') {
@@ -630,6 +645,60 @@ export function renderDataBanners(info = {}) {
   if ((info.outsideCount ?? 0) > 0) {
     appendDataBanner(`${info.outsideCount} nhà sách nằm ngoài ranh giới đã nạp và không được tính vào thống kê phường/xã.`);
   }
+}
+
+/**
+ * Hiển thị kết quả lộ trình hoặc cảnh báo fallback (UI-13) không chứa số km/phút giả.
+ * Khi mode = 'fallback', luôn có nút "Thử lại" (data-action="retry-route").
+ * @param {{
+ *   mode?: 'road'|'fallback',
+ *   totalKm?: number|null,
+ *   totalMinutes?: number|null,
+ *   legs?: Array<{ fromLabel: string, toLabel: string, km: number|null, minutes: number|null }>,
+ *   warnings?: string[]
+ * }|null} result
+ */
+export function renderRouteResult(result) {
+  const el = document.getElementById('routeResult');
+  if (!el || !result) return;
+
+  el.replaceChildren();
+  const warnings = Array.isArray(result.warnings) ? result.warnings : [];
+
+  if (result.mode === 'fallback') {
+    el.className = 'banner banner--warn';
+    el.setAttribute('role', 'alert');
+
+    const msg = document.createElement('p');
+    msg.textContent = warnings[warnings.length - 1]
+      || 'Không kết nối được dịch vụ chỉ đường nên chưa tính được đường đi thực tế. Đường nét đứt chỉ nối thẳng các điểm, KHÔNG phải đường đi thực tế.';
+    el.appendChild(msg);
+
+    const summary = document.createElement('p');
+    summary.textContent = 'Tổng quãng đường: — · Thời gian dự kiến: —';
+    el.appendChild(summary);
+
+    const retryBtn = document.createElement('button');
+    retryBtn.type = 'button';
+    retryBtn.className = 'btn btn--block';
+    retryBtn.dataset.action = 'retry-route';
+    retryBtn.textContent = 'Thử lại';
+    el.appendChild(retryBtn);
+    return;
+  }
+
+  el.className = 'banner banner--success';
+  el.setAttribute('role', 'status');
+
+  const kmText = Number.isFinite(result.totalKm)
+    ? `${new Intl.NumberFormat('vi-VN', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(result.totalKm)} km`
+    : '—';
+  const minText = Number.isFinite(result.totalMinutes)
+    ? `${Math.max(1, Math.round(result.totalMinutes))} phút`
+    : '—';
+  const summary = document.createElement('p');
+  summary.textContent = `Tổng: ${kmText} · Thời gian: ${minText} (${(result.legs ?? []).length} chặng).`;
+  el.appendChild(summary);
 }
 
 /**

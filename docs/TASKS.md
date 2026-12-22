@@ -218,7 +218,7 @@
 - **DoD:** `TC-ROUTE-02/03/04/05/06/07/09/13/16/18` PASS; giá trị `maxLocationsPerRoute`/`maxMatrixPairs` đã **kiểm chứng** và cập nhật tài liệu.
 - **Phụ thuộc:** P4-T4, P4-T2
 
-### [P4-T6] Fallback hiển thị khi không có dữ liệu đường bộ — [ ]
+### [P4-T6] Fallback hiển thị khi không có dữ liệu đường bộ — [x]
 - **Mục tiêu:** FR-R6; đường nối thẳng nét đứt + UI-13, **không** có số km/phút.
 - **File tác động:** `js/routing.js`, `js/mapLayers.js`, `js/uiController.js`
 - **DoD:** `TC-ROUTE-10/11/12` PASS; nút Thử lại; không lỗi đỏ.
