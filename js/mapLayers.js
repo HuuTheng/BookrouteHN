@@ -12,7 +12,8 @@ import {
   BRAND_OTHER,
   MARKER_STYLE,
 } from './config.js';
-import { classOf, foldVietnamese } from './spatialAnalysis.js';
+import { classOf } from './spatialAnalysis.js';
+import { resolveBrandId } from './dataLoader.js';
 
 /**
  * Chuyển tọa độ từ GeoJSON/Turf ([kinh độ, vĩ độ]) sang Leaflet ([vĩ độ, kinh độ]).
@@ -279,17 +280,9 @@ let legendControl = null;
 let popupActionHandler = null;
 const layerVisibility = { choropleth: true, markers: true, heatmap: false };
 
-function toBrandId(name) {
-  return foldVietnamese(name)
-    .replace(/[^a-z0-9]+/g, '-')
-    .replace(/^-|-$/g, '');
-}
-
 function resolveBrand(brandName, brandCatalog) {
-  if (!brandName) return BRAND_OTHER;
-  const slug = toBrandId(brandName);
-  const found = (brandCatalog ?? []).find((item) => item.id === slug);
-  return found ?? BRAND_OTHER;
+  const id = resolveBrandId(brandName, brandCatalog);
+  return (brandCatalog ?? []).find((item) => item.id === id) ?? BRAND_OTHER;
 }
 
 /**

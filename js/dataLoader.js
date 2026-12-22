@@ -288,6 +288,20 @@ export function buildBrandCatalog(stores, options = {}) {
   return catalog;
 }
 
+/**
+ * Ánh xạ tên thương hiệu của một nhà sách sang id trong danh mục brandCatalog.
+ * Thương hiệu null hoặc không đủ ngưỡng tách riêng sẽ thuộc nhóm "Nhà sách khác/độc lập" (khac).
+ * @param {string|null|undefined} brandName Giá trị properties.brand
+ * @param {Array<{id: string}>} [brandCatalog] Danh mục từ buildBrandCatalog
+ * @returns {string}
+ */
+export function resolveBrandId(brandName, brandCatalog = []) {
+  const cleaned = normalizeText(brandName);
+  if (!cleaned) return DEFAULT_BRAND_OTHER.id;
+  const slug = toBrandSlug(cleaned);
+  return brandCatalog.some((item) => item.id === slug) ? slug : DEFAULT_BRAND_OTHER.id;
+}
+
 const fetchJson = async (url, label) => {
   let response;
   try {

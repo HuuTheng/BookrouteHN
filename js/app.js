@@ -4,8 +4,8 @@
  */
 
 import { DATA_URLS, UI_MESSAGES } from './config.js';
-import { loadAll, buildBrandCatalog } from './dataLoader.js';
-import { assignUnits, countByUnit, densityByUnit, classBreaks } from './spatialAnalysis.js';
+import { loadAll, buildBrandCatalog, resolveBrandId } from './dataLoader.js';
+import { assignUnits, countByUnit, densityByUnit, classBreaks, foldVietnamese } from './spatialAnalysis.js';
 import {
   initMap,
   renderChoropleth,
@@ -34,12 +34,31 @@ const state = {
   },
 };
 
+function filterStoresByBrandAndQuery(stores, brandIds, brandCatalog, query) {
+  const foldedQuery = foldVietnamese(query).trim();
+  return stores.filter((store) => {
+    const brandId = resolveBrandId(store?.properties?.brand, brandCatalog);
+    if (!brandIds.has(brandId)) return false;
+    if (!foldedQuery) return true;
+    const name = foldVietnamese(store?.properties?.name);
+    const addr = foldVietnamese(store?.properties?.address);
+    return name.includes(foldedQuery) || addr.includes(foldedQuery);
+  });
+}
+
 function recomputeAndRender(shouldFit = false) {
-  const { districts, stores } = state.data;
+  const { districts, stores, brandCatalog } = state.data;
   if (!districts) return;
 
-  // Choropleth KHÔNG áp bộ lọc đơn vị để click 1 phường/xã không làm đơn vị khác về 0
-  const { counts, outside } = countByUnit(stores, state.derived.assignment, districts);
+  // Pipeline theo docs/ARCHITECTURE.md §5:
+  // Bước 1: lọc thương hiệu + từ khóa (CHƯA áp lọc đơn vị) để tô Choropleth & cập nhật Legend
+  const storesByBrand = filterStoresByBrandAndQuery(
+    stores,
+    state.filters.brandIds,
+    brandCatalog,
+    state.filters.query
+  );
+  const { counts, outside } = countByUnit(storesByBrand, state.derived.assignment, districts);
   const mode = state.ui.choroplethMode;
   const valuesForMap = mode === 'density' ? densityByUnit(counts, districts) : counts;
   const breaks = classBreaks([...valuesForMap.values()], 4, 'equal');
@@ -47,17 +66,18 @@ function recomputeAndRender(shouldFit = false) {
   state.derived.breaks = breaks;
   state.derived.outside = outside;
 
+  // Bước 2: lọc thêm theo phường/xã để đồng bộ Marker, Heatmap (P3-T4), danh sách & tìm đường
   const selectedUnitId = state.filters.unitId;
   state.derived.visibleStores = selectedUnitId
-    ? stores.filter((s) => state.derived.assignment.get(s.properties.id) === selectedUnitId)
-    : stores;
+    ? storesByBrand.filter((s) => state.derived.assignment.get(s.properties.id) === selectedUnitId)
+    : storesByBrand;
 
   renderChoropleth(districts, valuesForMap, breaks, mode, handleUnitClick, {
     selectedUnitId,
   });
-  renderMarkers(state.derived.visibleStores, { brandCatalog: state.data.brandCatalog });
+  renderMarkers(state.derived.visibleStores, { brandCatalog });
   setChoroplethModeUI(mode);
-  renderFilters(state.data.brandCatalog, districts.features, counts, selectedUnitId);
+  renderFilters(brandCatalog, districts.features, counts, selectedUnitId, state.filters.brandIds);
   renderStoreList(state.derived.visibleStores, state);
 
   if (shouldFit) {
@@ -68,6 +88,13 @@ function recomputeAndRender(shouldFit = false) {
       resetMapView();
     }
   }
+}
+
+function handleBrandToggle(brandId, isChecked) {
+  if (!brandId) return;
+  if (isChecked) state.filters.brandIds.add(brandId);
+  else state.filters.brandIds.delete(brandId);
+  recomputeAndRender(false);
 }
 
 function handleUnitClick(feature) {
@@ -85,6 +112,10 @@ function handleUnitSelect(unitId) {
 
 function handleResetFilters() {
   state.filters.unitId = null;
+  state.filters.query = '';
+  state.filters.brandIds = new Set(state.data.brandCatalog.map((b) => b.id));
+  const searchInput = document.getElementById('searchStoreInput');
+  if (searchInput) searchInput.value = '';
   recomputeAndRender(true);
 }
 
@@ -106,6 +137,7 @@ function handleLayerToggle(layerName, isVisible) {
  */
 export async function init() {
   initUI({
+    onBrandToggle: handleBrandToggle,
     onUnitSelect: handleUnitSelect,
     onResetFilters: handleResetFilters,
     onChoroplethModeChange: handleChoroplethModeChange,
@@ -132,6 +164,7 @@ export async function init() {
     state.data.stores = stores;
     state.data.issues = issues;
     state.data.brandCatalog = buildBrandCatalog(stores);
+    state.filters.brandIds = new Set(state.data.brandCatalog.map((b) => b.id));
     state.derived.assignment = assignUnits(stores, districts);
     recomputeAndRender(false);
 

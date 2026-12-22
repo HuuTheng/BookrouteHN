@@ -166,7 +166,7 @@
 - **DoD:** `TC-UI-05/06/07/15` PASS; không `undefined/null/NaN`; XSS thử không chạy; 3 nút hoạt động bằng delegation; ô khoảng cách hiển thị đúng 4 trạng thái bằng **dữ liệu giả lập** (số liệu thật nối ở P4-T7); **không** có nhãn độ tin cậy dữ liệu.
 - **Phụ thuộc:** P3-T1
 
-### [P3-T3] Bộ lọc thương hiệu + pipeline đồng bộ — [ ]
+### [P3-T3] Bộ lọc thương hiệu + pipeline đồng bộ — [x]
 - **Mục tiêu:** FR-F1, FR-F3, FR-F4; `state` và pipeline (`ARCHITECTURE.md` §5).
 - **File tác động:** `js/app.js`, `js/uiController.js`, `js/mapLayers.js`, `js/dataLoader.js` (dùng `buildBrandCatalog`)
 - **DoD:** `TC-UI-04` PASS; "Đặt lại bộ lọc" hoạt động. *(Heatmap hoàn thiện ở P3-T4)*

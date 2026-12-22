@@ -23,10 +23,27 @@ function wireMobileDrawer() {
 
 /**
  * Khởi tạo các listener điều khiển sidebar.
- * @param {{ onUnitSelect?: Function, onResetFilters?: Function }} [handlers]
+ * @param {{
+ *   onBrandToggle?: Function,
+ *   onUnitSelect?: Function,
+ *   onResetFilters?: Function,
+ *   onChoroplethModeChange?: Function,
+ *   onLayerToggle?: Function,
+ * }} [handlers]
  */
 export function initUI(handlers = {}) {
   wireMobileDrawer();
+
+  const brandContainer = document.getElementById('filterBrands');
+  if (brandContainer) {
+    brandContainer.addEventListener('change', (ev) => {
+      const input = ev.target;
+      if (!input || input.tagName !== 'INPUT' || !input.dataset.brandId) return;
+      if (typeof handlers.onBrandToggle === 'function') {
+        handlers.onBrandToggle(input.dataset.brandId, input.checked);
+      }
+    });
+  }
 
   const unitSelect = document.getElementById('filterUnitSelect');
   if (unitSelect) {
@@ -94,14 +111,68 @@ export function setChoroplethModeUI(mode) {
 }
 
 /**
- * Cập nhật bộ lọc dropdown phường/xã (kèm số lượng nhà sách hiện tại).
- * Phần lọc thương hiệu sẽ được nối đầy đủ ở P3-T3.
- * @param {Array} _brandCatalog Danh mục thương hiệu (chưa dùng ở P2-T5)
+ * Cập nhật bộ lọc thương hiệu (checkbox) và dropdown phường/xã (kèm số lượng theo bộ lọc hiện tại).
+ * Giữ nguyên DOM checkbox khi danh mục không đổi để không mất focus bàn phím.
+ * @param {Array<{id: string, name: string, color: string, count: number}>} brandCatalog
  * @param {object[]} units Mảng Feature phường/xã
  * @param {Map<string, number>} counts Số lượng theo district_id (chưa áp lọc đơn vị)
  * @param {string|null} [selectedUnitId=null]
+ * @param {Set<string>|null} [selectedBrandIds=null]
  */
-export function renderFilters(_brandCatalog, units, counts, selectedUnitId = null) {
+export function renderFilters(
+  brandCatalog,
+  units,
+  counts,
+  selectedUnitId = null,
+  selectedBrandIds = null
+) {
+  const brandContainer = document.getElementById('filterBrands');
+  if (brandContainer) {
+    const catalog = brandCatalog ?? [];
+    const catalogKey = catalog.map((item) => `${item.id}:${item.count}`).join('|');
+
+    if (brandContainer.dataset.catalogKey !== catalogKey) {
+      brandContainer.dataset.catalogKey = catalogKey;
+      brandContainer.className = '';
+      brandContainer.replaceChildren();
+
+      if (catalog.length === 0) {
+        const note = document.createElement('span');
+        note.className = 'placeholder-note';
+        note.textContent = 'Không có thương hiệu nào trong dữ liệu.';
+        brandContainer.appendChild(note);
+      } else {
+        for (const item of catalog) {
+          const id = `brandFilter_${item.id}`;
+          const label = document.createElement('label');
+          label.className = 'layer-toggle';
+          label.htmlFor = id;
+
+          const input = document.createElement('input');
+          input.type = 'checkbox';
+          input.id = id;
+          input.dataset.brandId = item.id;
+          input.checked = selectedBrandIds ? selectedBrandIds.has(item.id) : true;
+
+          const dot = document.createElement('span');
+          dot.className = 'popup__brand-dot';
+          dot.style.backgroundColor = item.color;
+          dot.setAttribute('aria-hidden', 'true');
+
+          const text = document.createElement('span');
+          text.textContent = `${item.name} (${item.count})`;
+
+          label.append(input, dot, text);
+          brandContainer.appendChild(label);
+        }
+      }
+    } else if (selectedBrandIds) {
+      brandContainer.querySelectorAll('input[data-brand-id]').forEach((input) => {
+        input.checked = selectedBrandIds.has(input.dataset.brandId);
+      });
+    }
+  }
+
   const unitSelect = document.getElementById('filterUnitSelect');
   if (!unitSelect) return;
 
@@ -132,48 +203,76 @@ export function renderFilters(_brandCatalog, units, counts, selectedUnitId = nul
 }
 
 /**
- * Hiển thị danh sách nhà sách đang lọc trong sidebar.
- * Khi đơn vị đang chọn có 0 nhà sách sẽ hiện thông báo UI-07.
+ * Hiển thị danh sách nhà sách đang lọc trong sidebar và đồng bộ số lượng/danh sách tìm đường.
+ * Khi đơn vị đang chọn có 0 nhà sách sẽ hiện thông báo UI-07; lọc tổng 0 sẽ hiện UI-06.
  * @param {object[]} stores Mảng Feature nhà sách visibleStores
- * @param {object} [state] Trạng thái ứng dụng (filters.unitId, data.districts)
+ * @param {object} [state] Trạng thái ứng dụng (filters.unitId, data.districts, data.brandCatalog)
  */
 export function renderStoreList(stores, state = {}) {
   const countEl = document.getElementById('storeCountLabel');
   const listEl = document.getElementById('storeList');
-  if (!listEl) return;
-
+  const routeAllCountEl = document.getElementById('routeAllCount');
+  const routeStopListEl = document.getElementById('routeStopList');
   const items = stores ?? [];
+
   if (countEl) countEl.textContent = `${items.length} nhà sách`;
+  if (routeAllCountEl) routeAllCountEl.textContent = String(items.length);
 
   const resetBtn = document.getElementById('resetFiltersBtn');
   const unitId = state?.filters?.unitId ?? null;
+  const brandCount = state?.data?.brandCatalog?.length ?? 0;
+  const selectedBrandCount = state?.filters?.brandIds?.size ?? brandCount;
   if (resetBtn) {
-    resetBtn.textContent = unitId ? 'Bỏ lọc phường/xã' : 'Đặt lại bộ lọc';
+    const onlyUnitFiltered = Boolean(unitId) && selectedBrandCount === brandCount && !state?.filters?.query;
+    resetBtn.textContent = onlyUnitFiltered ? 'Bỏ lọc phường/xã' : 'Đặt lại bộ lọc';
   }
 
-  listEl.replaceChildren();
-  if (items.length === 0) {
-    const li = document.createElement('li');
-    li.className = 'banner banner--info';
-    if (unitId) {
+  const emptyMessage = (() => {
+    if (unitId && selectedBrandCount === brandCount && !state?.filters?.query) {
       const unit = state?.data?.districts?.features?.find(
         (f) => f?.properties?.district_id === unitId
       );
       const unitName = unit?.properties?.district_name ?? 'Phường/xã này';
-      li.textContent = `${unitName} chưa có nhà sách nào trong dữ liệu.`;
-    } else {
-      li.textContent = 'Không có nhà sách nào khớp bộ lọc. Hãy thử bỏ bớt bộ lọc.';
+      return `${unitName} chưa có nhà sách nào trong dữ liệu.`;
     }
-    listEl.appendChild(li);
-    return;
+    return 'Không có nhà sách nào khớp bộ lọc. Hãy thử bỏ bớt bộ lọc.';
+  })();
+
+  if (listEl) {
+    listEl.replaceChildren();
+    if (items.length === 0) {
+      const li = document.createElement('li');
+      li.className = 'banner banner--info';
+      li.textContent = emptyMessage;
+      listEl.appendChild(li);
+    } else {
+      for (const store of items) {
+        const props = store?.properties ?? {};
+        const li = document.createElement('li');
+        li.className = 'banner banner--info';
+        li.textContent = `${props.name ?? 'Nhà sách (chưa rõ tên)'} — ${props.district_name ?? 'Chưa xác định'}`;
+        listEl.appendChild(li);
+      }
+    }
   }
 
-  for (const store of items) {
-    const props = store?.properties ?? {};
-    const li = document.createElement('li');
-    li.className = 'banner banner--info';
-    li.textContent = `${props.name ?? 'Nhà sách (chưa rõ tên)'} — ${props.district_name ?? 'Chưa xác định'}`;
-    listEl.appendChild(li);
+  // Đồng bộ sơ bộ danh sách chọn tìm đường (checkbox/radio đầy đủ nối ở P4-T2)
+  if (routeStopListEl) {
+    routeStopListEl.replaceChildren();
+    if (items.length === 0) {
+      const li = document.createElement('li');
+      li.className = 'placeholder-note';
+      li.textContent = emptyMessage;
+      routeStopListEl.appendChild(li);
+    } else {
+      for (const store of items) {
+        const props = store?.properties ?? {};
+        const li = document.createElement('li');
+        li.className = 'placeholder-note';
+        li.textContent = props.name ?? 'Nhà sách (chưa rõ tên)';
+        routeStopListEl.appendChild(li);
+      }
+    }
   }
 }
 
