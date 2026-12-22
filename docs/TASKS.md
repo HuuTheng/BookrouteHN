@@ -86,7 +86,7 @@
 - **DoD:** chủ dự án chạy truy vấn Overpass (hoặc cung cấp file) → AI báo cáo: số điểm, tỷ lệ có tên/địa chỉ/giờ, đối tượng dạng vùng cần đổi thành điểm, các nghi vấn trùng/ngoài Hà Nội; **không bịa** trường thiếu.
 - **Phụ thuộc:** P0-T9
 
-### [P1-T4] Tạo `bookstores.geojson` — [ ]
+### [P1-T4] Tạo `bookstores.geojson` — [x]
 - **Mục tiêu:** chuyển dữ liệu P1-T3 sang schema (hoặc dùng `sample_mock` nếu chưa có).
 - **File tác động:** `data/bookstores.geojson`
 - **DoD:** đủ 11 trường; `id` duy nhất; thương hiệu đã chuẩn hóa; `data_status` đúng; `TC-DATA-01…10, 13, 14` PASS.
