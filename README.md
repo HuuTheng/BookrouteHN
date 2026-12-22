@@ -2,7 +2,7 @@
 
 > **Hệ thống WebGIS Thống kê & Tối ưu Lộ trình Nhà sách tại Hà Nội**
 
-- **Trạng thái:** Phase 0 (đã xong) → Phase 1 (`P1-T1`) — xem `docs/ROADMAP.md`
+- **Trạng thái:** Phase 0–4 hoàn tất; đang hoàn thiện kiểm thử & tài liệu (`Phase 5–6`) — xem `docs/ROADMAP.md`
 - **Đặc điểm:** HTML5 + CSS3 + JavaScript thuần (ES Modules); **không** Docker / PostGIS / GeoServer / backend.
 
 ---
@@ -57,8 +57,8 @@ Mở <http://localhost:8000>
 
 > Prompt gốc dùng OSRM; chuyển sang Valhalla vì máy chủ demo OSRM chỉ có hồ sơ ô tô, trong khi dự án cần **xe máy**. Chi tiết: `docs/ROUTING_SPEC.md`.
 
-### Chép thư viện về máy (làm ở `P2-T2`)
-Các file cần chép (đã kiểm tra tồn tại trong gói npm của từng phiên bản):
+### Thư viện cục bộ (`assets/vendor/`)
+Toàn bộ thư viện JS/CSS (Leaflet 1.9.4, leaflet.heat 0.2.0, Turf.js 6.5.0 kèm `LICENSE` và thư mục `images/`) đã được chép về `assets/vendor/` nên không phụ thuộc CDN khi chạy ứng dụng. Khi cần tải lại từ đầu:
 
 | Thư viện | Lấy các file | Đặt vào |
 |---|---|---|
@@ -85,8 +85,8 @@ Chi tiết: `docs/ARCHITECTURE.md`.
 
 ## 7. Nguồn dữ liệu
 
-- **Ranh giới 126 phường/xã:** [`thanglequoc/vietnamese-provinces-database`](https://github.com/thanglequoc/vietnamese-provinces-database) (`v5.2.0`, kiểm chứng `2026-12-22`, `boundary_version: 126-xa-phuong-2025`, gồm 51 phường + 75 xã; MIT License cho repo, dữ liệu ranh giới gốc trích từ `sapnhap.bando.com.vn`). Chưa ghép & đơn giản hóa file (làm ở `P1-T2`).
-- **Nhà sách:** `[điền: OpenStreetMap (ngày tải) / nguồn bổ sung sau P1-T4]`. Mỗi bản ghi có `source` và `data_status` — xem `data/DATA_SCHEMA.md`.
+- **Ranh giới 126 phường/xã:** [`thanglequoc/vietnamese-provinces-database`](https://github.com/thanglequoc/vietnamese-provinces-database) (`v5.2.0`, `boundary_version: 126-xa-phuong-2025`, gồm 51 phường + 75 xã; đã ghép & đơn giản hóa còn `0,461 MB`, kiểm chứng `TC-DATA-11/12/15` PASS; MIT License cho repo, dữ liệu ranh giới gốc trích từ `sapnhap.bando.com.vn`).
+- **Nhà sách:** OpenStreetMap (`data_status: unverified`, **79** điểm trong `data/bookstores.geojson`: 57 có tên thật, 18 có thương hiệu, 24 có địa chỉ, 7 có giờ mở cửa, 5 đủ cả 3 trường). Chi tiết schema và cách thay/bổ sung dữ liệu: `data/DATA_SCHEMA.md`.
 - Banner **"Đang dùng dữ liệu mẫu"** nghĩa là dữ liệu đang hiển thị **không phải dữ liệu thật** — cách thay: `data/DATA_SCHEMA.md` §8.
 - Bản đồ nền và dữ liệu lấy từ **OpenStreetMap** (giấy phép ODbL): dòng bản quyền ở góc bản đồ được giữ lại theo yêu cầu của giấy phép.
 
