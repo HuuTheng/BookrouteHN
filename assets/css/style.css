@@ -620,6 +620,10 @@ select {
   font-weight: 500;
 }
 
+.loading-overlay.is-hidden {
+  display: none;
+}
+
 .spinner {
   width: 28px;
   height: 28px;
