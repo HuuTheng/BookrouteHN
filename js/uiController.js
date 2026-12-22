@@ -103,6 +103,54 @@ export function initUI(handlers = {}) {
     });
   }
 
+  // Điều khiển chọn Start / End (dropdown, chọn trên bản đồ, xóa, đổi chỗ)
+  const startSelect = document.getElementById('startSelect');
+  const endSelect = document.getElementById('endSelect');
+  const pickStartBtn = document.getElementById('pickStartBtn');
+  const pickEndBtn = document.getElementById('pickEndBtn');
+  const clearStartBtn = document.getElementById('clearStartBtn');
+  const clearEndBtn = document.getElementById('clearEndBtn');
+  const swapBtn = document.getElementById('swapStartEndBtn');
+
+  if (startSelect) {
+    startSelect.addEventListener('change', () => {
+      handlers.onStartEndSelect?.('start', startSelect.value || null);
+    });
+  }
+  if (endSelect) {
+    endSelect.addEventListener('change', () => {
+      handlers.onStartEndSelect?.('end', endSelect.value || null);
+    });
+  }
+  if (pickStartBtn) {
+    pickStartBtn.addEventListener('click', () => {
+      if (typeof window !== 'undefined' && window.innerWidth <= 767) setMobileDrawerOpen(false);
+      handlers.onPickModeChange?.('start');
+    });
+  }
+  if (pickEndBtn) {
+    pickEndBtn.addEventListener('click', () => {
+      if (typeof window !== 'undefined' && window.innerWidth <= 767) setMobileDrawerOpen(false);
+      handlers.onPickModeChange?.('end');
+    });
+  }
+  if (clearStartBtn) {
+    clearStartBtn.addEventListener('click', () => handlers.onClearStartEnd?.('start'));
+  }
+  if (clearEndBtn) {
+    clearEndBtn.addEventListener('click', () => handlers.onClearStartEnd?.('end'));
+  }
+  if (swapBtn) {
+    swapBtn.addEventListener('click', () => handlers.onSwapStartEnd?.());
+  }
+
+  // Phím Esc hủy chế độ chọn điểm trên bản đồ
+  document.addEventListener('keydown', (ev) => {
+    if (ev.key === 'Escape') {
+      handlers.onEscape?.();
+    }
+  });
+
   const countModeBtn = document.getElementById('choroModeCountBtn');
   const densityModeBtn = document.getElementById('choroModeDensityBtn');
   for (const btn of [countModeBtn, densityModeBtn]) {
@@ -372,6 +420,93 @@ export function renderStoreList(stores, state = {}) {
         li.textContent = props.name ?? 'Nhà sách (chưa rõ tên)';
         routeStopListEl.appendChild(li);
       }
+    }
+  }
+}
+
+/**
+ * Đồng bộ bảng chọn Start / End và trạng thái nút "Chọn trên bản đồ".
+ * @param {{
+ *   data?: { stores?: object[] },
+ *   derived?: { visibleStores?: object[] },
+ *   routing?: { start?: object|null, end?: object|null, pickMode?: string }
+ * }} state
+ */
+export function renderRoutePanel(state = {}) {
+  const startSelect = document.getElementById('startSelect');
+  const endSelect = document.getElementById('endSelect');
+  const pickStartBtn = document.getElementById('pickStartBtn');
+  const pickEndBtn = document.getElementById('pickEndBtn');
+  const swapBtn = document.getElementById('swapStartEndBtn');
+
+  const routing = state.routing ?? {};
+  const stores = state.derived?.visibleStores ?? state.data?.stores ?? [];
+  const allStores = state.data?.stores ?? [];
+
+  const fillSelect = (selectEl, selectedPoint) => {
+    if (!selectEl) return;
+    selectEl.replaceChildren();
+
+    const emptyOpt = document.createElement('option');
+    emptyOpt.value = '';
+    emptyOpt.textContent = 'Chưa chọn';
+    selectEl.appendChild(emptyOpt);
+
+    // Nếu Start/End là điểm tự chọn trên bản đồ hoặc nhà sách đang bị lọc ẩn, giữ option để không mất hiển thị
+    if (selectedPoint?.type === 'point') {
+      const customOpt = document.createElement('option');
+      customOpt.value = '__custom__';
+      customOpt.textContent = selectedPoint.label;
+      selectEl.appendChild(customOpt);
+    } else if (selectedPoint?.type === 'store' && !stores.some((s) => s.properties.id === selectedPoint.id)) {
+      const hiddenStore = allStores.find((s) => s.properties.id === selectedPoint.id);
+      const opt = document.createElement('option');
+      opt.value = selectedPoint.id;
+      opt.textContent = hiddenStore?.properties?.name ?? selectedPoint.label;
+      selectEl.appendChild(opt);
+    }
+
+    for (const store of stores) {
+      const opt = document.createElement('option');
+      opt.value = store.properties.id;
+      opt.textContent = store.properties.name ?? 'Nhà sách (chưa rõ tên)';
+      selectEl.appendChild(opt);
+    }
+
+    if (!selectedPoint) selectEl.value = '';
+    else if (selectedPoint.type === 'point') selectEl.value = '__custom__';
+    else selectEl.value = selectedPoint.id;
+  };
+
+  fillSelect(startSelect, routing.start);
+  fillSelect(endSelect, routing.end);
+
+  const isPickStart = routing.pickMode === 'start';
+  const isPickEnd = routing.pickMode === 'end';
+  if (pickStartBtn) {
+    pickStartBtn.classList.toggle('btn--primary', isPickStart);
+    pickStartBtn.setAttribute('aria-pressed', String(isPickStart));
+  }
+  if (pickEndBtn) {
+    pickEndBtn.classList.toggle('btn--primary', isPickEnd);
+    pickEndBtn.setAttribute('aria-pressed', String(isPickEnd));
+  }
+  if (swapBtn) {
+    swapBtn.disabled = !routing.start && !routing.end;
+  }
+
+  // Thanh hướng dẫn chọn điểm trên bản đồ (nằm trong #toastRegion)
+  const toastRegion = document.getElementById('toastRegion');
+  if (toastRegion) {
+    toastRegion.querySelectorAll('[data-toast-kind="pick"]').forEach((node) => node.remove());
+    if (isPickStart || isPickEnd) {
+      const toast = document.createElement('div');
+      toast.className = 'banner banner--info';
+      toast.dataset.toastKind = 'pick';
+      toast.setAttribute('role', 'status');
+      const roleLabel = isPickStart ? 'điểm bắt đầu' : 'điểm kết thúc';
+      toast.textContent = `Bấm lên bản đồ để đặt ${roleLabel} — Esc để hủy.`;
+      toastRegion.appendChild(toast);
     }
   }
 }

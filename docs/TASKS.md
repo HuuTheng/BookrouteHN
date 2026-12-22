@@ -188,7 +188,7 @@
 
 ## PHASE 4 — Chọn Start/End & Routing (đường bộ xe máy)
 
-### [P4-T1] Chọn Start/End (3 cách) + `pickMode` — [ ]
+### [P4-T1] Chọn Start/End (3 cách) + `pickMode` — [x]
 - **Mục tiêu:** FR-R1, FR-R2; marker kéo thả; Esc hủy; xử lý xung đột click.
 - **File tác động:** `js/mapLayers.js`, `js/uiController.js`, `js/app.js`, `assets/css/style.css`
 - **DoD:** `TC-ROUTE-01`, `TC-UI-13` PASS; nút Đổi chỗ/Xóa hoạt động.

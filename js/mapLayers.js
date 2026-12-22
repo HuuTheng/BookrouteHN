@@ -279,8 +279,13 @@ let mapInstance = null;
 let choroplethLayer = null;
 let markerLayer = null;
 let heatLayer = null;
+let startMarker = null;
+let endMarker = null;
 let legendControl = null;
 let popupActionHandler = null;
+let pickHandler = null;
+let startEndDragHandler = null;
+let pickMode = 'none';
 const markerById = new Map();
 const layerVisibility = { choropleth: true, markers: true, heatmap: false };
 
@@ -330,6 +335,15 @@ export function initMap(containerId = 'map') {
     if (typeof popupActionHandler === 'function') {
       popupActionHandler(btn.dataset.action, btn.dataset.storeId);
     }
+  });
+
+  // Khi đang ở chế độ pickMode, bấm lên nền bản đồ để đặt Start/End
+  map.on('click', (ev) => {
+    if (pickMode === 'none' || typeof pickHandler !== 'function') return;
+    pickHandler(pickMode, {
+      type: 'point',
+      coords: toLngLat([ev.latlng.lat, ev.latlng.lng]),
+    });
   });
 
   mapInstance = map;
@@ -412,6 +426,14 @@ export function renderChoropleth(
           }
         },
         click: (ev) => {
+          if (pickMode !== 'none' && typeof pickHandler === 'function') {
+            L.DomEvent.stopPropagation(ev);
+            pickHandler(pickMode, {
+              type: 'point',
+              coords: toLngLat([ev.latlng.lat, ev.latlng.lng]),
+            });
+            return;
+          }
           if (typeof onUnitClick === 'function') onUnitClick(feature, ev);
         },
       });
@@ -483,6 +505,16 @@ export function renderMarkers(stores, ctx = {}) {
       },
       { maxWidth: 300, className: 'br-popup' }
     );
+    marker.on('popupopen', () => {
+      if (pickMode !== 'none') marker.closePopup();
+    });
+    marker.on('click', (ev) => {
+      if (pickMode !== 'none' && typeof pickHandler === 'function') {
+        L.DomEvent.stopPropagation(ev);
+        marker.closePopup();
+        pickHandler(pickMode, { type: 'store', store });
+      }
+    });
     marker.addTo(markerLayer);
     if (props.id) markerById.set(props.id, marker);
   }
@@ -576,6 +608,88 @@ export function setLayerVisibility(layerName, isVisible) {
       });
     }
   }
+}
+
+/**
+ * Đăng ký callback khi người dùng chọn hoặc kéo thả marker Start/End trên bản đồ.
+ * @param {{ onPick?: Function, onDragEnd?: Function }} [handlers]
+ */
+export function setPickHandlers(handlers = {}) {
+  if (typeof handlers.onPick === 'function') pickHandler = handlers.onPick;
+  if (typeof handlers.onDragEnd === 'function') startEndDragHandler = handlers.onDragEnd;
+}
+
+/**
+ * Bật/tắt chế độ chọn điểm trên bản đồ ('none' | 'start' | 'end').
+ * Đổi con trỏ thành crosshair để báo rõ đang ở chế độ chọn điểm.
+ * @param {'none'|'start'|'end'} mode
+ */
+export function setPickMode(mode) {
+  pickMode = mode === 'start' || mode === 'end' ? mode : 'none';
+  if (!mapInstance) return;
+  const container = mapInstance.getContainer();
+  container.classList.toggle('map-container--picking', pickMode !== 'none');
+  if (pickMode !== 'none') {
+    mapInstance.closePopup();
+  }
+}
+
+function createPinIcon(L, label, variant, isOverlapping = false) {
+  return L.divIcon({
+    className: 'route-pin-wrapper',
+    html: `<span class="route-pin route-pin--${variant}${isOverlapping ? ' route-pin--shifted' : ''}" aria-hidden="true">${escapeHtml(label)}</span>`,
+    iconSize: [28, 28],
+    iconAnchor: [14, 14],
+  });
+}
+
+/**
+ * Hiển thị marker Start (A) và End (B) kéo thả được trên pane startEndPane.
+ * @param {{ coords: [number, number], label?: string }|null} start Điểm bắt đầu ([lng, lat])
+ * @param {{ coords: [number, number], label?: string }|null} end Điểm kết thúc ([lng, lat])
+ */
+export function setStartEnd(start, end) {
+  const L = window.L;
+  if (!L || !mapInstance) return;
+
+  if (startMarker) {
+    mapInstance.removeLayer(startMarker);
+    startMarker = null;
+  }
+  if (endMarker) {
+    mapInstance.removeLayer(endMarker);
+    endMarker = null;
+  }
+
+  const isSamePos = Boolean(
+    start?.coords && end?.coords
+    && Math.abs(start.coords[0] - end.coords[0]) < 1e-5
+    && Math.abs(start.coords[1] - end.coords[1]) < 1e-5
+  );
+
+  const addPin = (role, point, label, variant, shift) => {
+    if (!point?.coords || point.coords.length < 2) return null;
+    const marker = L.marker(toLatLng(point.coords), {
+      pane: 'startEndPane',
+      draggable: true,
+      icon: createPinIcon(L, label, variant, shift),
+    });
+    const titlePrefix = role === 'start' ? 'Điểm bắt đầu' : 'Điểm kết thúc';
+    marker.bindTooltip(escapeHtml(`${titlePrefix}: ${point.label ?? ''}`.trim()), {
+      direction: 'top',
+      className: 'choro-tooltip',
+    });
+    marker.on('dragend', () => {
+      const ll = marker.getLatLng();
+      if (typeof startEndDragHandler === 'function') {
+        startEndDragHandler(role, toLngLat([ll.lat, ll.lng]));
+      }
+    });
+    return marker.addTo(mapInstance);
+  };
+
+  if (start) startMarker = addPin('start', start, 'A', 'start', false);
+  if (end) endMarker = addPin('end', end, 'B', 'end', isSamePos);
 }
 
 /**

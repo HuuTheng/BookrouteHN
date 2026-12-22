@@ -457,6 +457,42 @@ select {
   z-index: var(--z-map);
 }
 
+.map-container--picking {
+  cursor: crosshair;
+}
+
+.route-pin-wrapper {
+  background: transparent;
+  border: 0;
+}
+
+.route-pin {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  border: 2px solid var(--color-surface);
+  color: var(--color-primary-contrast);
+  font-family: var(--font-sans);
+  font-size: var(--font-size-xs);
+  font-weight: 700;
+  box-shadow: var(--shadow-float);
+}
+
+.route-pin--start {
+  background: var(--color-success);
+}
+
+.route-pin--end {
+  background: var(--color-danger);
+}
+
+.route-pin--shifted {
+  transform: translate(14px, -10px);
+}
+
 .map-menu-btn {
   display: none;
   position: absolute;

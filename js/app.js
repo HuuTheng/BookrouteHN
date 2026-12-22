@@ -12,6 +12,9 @@ import {
   renderMarkers,
   renderHeatmap,
   setLayerVisibility,
+  setPickHandlers,
+  setPickMode,
+  setStartEnd,
   focusStore,
   fitToUnit,
   resetMapView,
@@ -20,6 +23,7 @@ import {
   initUI,
   renderFilters,
   renderStoreList,
+  renderRoutePanel,
   renderDataBanners,
   setChoroplethModeUI,
   clearSearchInput,
@@ -27,10 +31,33 @@ import {
   setLoading,
 } from './uiController.js';
 
+const coordFmt = new Intl.NumberFormat('vi-VN', {
+  minimumFractionDigits: 4,
+  maximumFractionDigits: 4,
+});
+
+const formatCoordsLabel = ([lng, lat]) =>
+  `Điểm đã chọn (${coordFmt.format(lat)}; ${coordFmt.format(lng)})`;
+
+const makeStorePoint = (store) => ({
+  type: 'store',
+  id: store.properties.id,
+  label: store.properties.name ?? 'Nhà sách (chưa rõ tên)',
+  coords: [...store.geometry.coordinates],
+});
+
+const makeCustomPoint = (coords) => ({
+  type: 'point',
+  id: null,
+  label: formatCoordsLabel(coords),
+  coords: [...coords],
+});
+
 const state = {
   data: { districts: null, stores: [], issues: [], brandCatalog: [] },
   filters: { brandIds: new Set(), unitId: null, query: '' },
   derived: { visibleStores: [], valuesForMap: new Map(), breaks: [], outside: 0, assignment: new Map() },
+  routing: { start: null, end: null, mode: 'many', stopIds: new Set(), pickMode: 'none' },
   ui: {
     layers: { choropleth: true, markers: true, heatmap: false },
     choroplethMode: 'count',
@@ -80,10 +107,18 @@ function recomputeAndRender(shouldFit = false) {
     selectedUnitId,
   });
   renderHeatmap(state.derived.visibleStores, state.ui.heatmap);
-  renderMarkers(state.derived.visibleStores, { brandCatalog });
+  renderMarkers(state.derived.visibleStores, {
+    brandCatalog,
+    selectedIds: state.routing.stopIds,
+    startId: state.routing.start?.type === 'store' ? state.routing.start.id : null,
+    endId: state.routing.end?.type === 'store' ? state.routing.end.id : null,
+    onAction: handlePopupAction,
+  });
+  setStartEnd(state.routing.start, state.routing.end);
   setChoroplethModeUI(mode);
   renderFilters(brandCatalog, districts.features, counts, selectedUnitId, state.filters.brandIds);
   renderStoreList(state.derived.visibleStores, state);
+  renderRoutePanel(state);
 
   if (shouldFit) {
     if (selectedUnitId) {
@@ -150,6 +185,92 @@ function handleHeatmapOptionsChange(options) {
   renderHeatmap(state.derived.visibleStores, state.ui.heatmap);
 }
 
+function setRoutingPoint(role, point) {
+  if (role === 'start') state.routing.start = point;
+  else if (role === 'end') state.routing.end = point;
+}
+
+function updateRoutingUI() {
+  setPickMode(state.routing.pickMode);
+  setStartEnd(state.routing.start, state.routing.end);
+  renderMarkers(state.derived.visibleStores, {
+    brandCatalog: state.data.brandCatalog,
+    selectedIds: state.routing.stopIds,
+    startId: state.routing.start?.type === 'store' ? state.routing.start.id : null,
+    endId: state.routing.end?.type === 'store' ? state.routing.end.id : null,
+    onAction: handlePopupAction,
+  });
+  renderRoutePanel(state);
+}
+
+function handleStartEndSelect(role, value) {
+  if (!value) {
+    setRoutingPoint(role, null);
+  } else if (value === '__custom__') {
+    return;
+  } else {
+    const store = state.data.stores.find((s) => s.properties.id === value);
+    if (store) setRoutingPoint(role, makeStorePoint(store));
+  }
+  updateRoutingUI();
+}
+
+function handlePickModeChange(mode) {
+  state.routing.pickMode = state.routing.pickMode === mode ? 'none' : mode;
+  updateRoutingUI();
+}
+
+function handleMapPick(role, payload) {
+  const point = payload.type === 'store'
+    ? makeStorePoint(payload.store)
+    : makeCustomPoint(payload.coords);
+  setRoutingPoint(role, point);
+  state.routing.pickMode = 'none';
+  updateRoutingUI();
+}
+
+function handlePinDragEnd(role, coords) {
+  setRoutingPoint(role, makeCustomPoint(coords));
+  updateRoutingUI();
+}
+
+function handleClearStartEnd(role) {
+  setRoutingPoint(role, null);
+  if (state.routing.pickMode === role) state.routing.pickMode = 'none';
+  updateRoutingUI();
+}
+
+function handleSwapStartEnd() {
+  const tmp = state.routing.start;
+  state.routing.start = state.routing.end;
+  state.routing.end = tmp;
+  updateRoutingUI();
+}
+
+function handleEscape() {
+  if (state.routing.pickMode === 'none') return;
+  state.routing.pickMode = 'none';
+  updateRoutingUI();
+}
+
+function handlePopupAction(action, storeId) {
+  const store = state.data.stores.find((s) => s.properties.id === storeId);
+  if (!store) return;
+  if (action === 'set-start') {
+    setRoutingPoint('start', makeStorePoint(store));
+    state.routing.pickMode = 'none';
+    updateRoutingUI();
+  } else if (action === 'set-end') {
+    setRoutingPoint('end', makeStorePoint(store));
+    state.routing.pickMode = 'none';
+    updateRoutingUI();
+  } else if (action === 'toggle-stop') {
+    if (state.routing.stopIds.has(storeId)) state.routing.stopIds.delete(storeId);
+    else state.routing.stopIds.add(storeId);
+    updateRoutingUI();
+  }
+}
+
 /**
  * Khởi động ứng dụng: kiểm tra môi trường, nạp dữ liệu GeoJSON và gắn tương tác lọc phường/xã.
  */
@@ -163,6 +284,11 @@ export async function init() {
     onChoroplethModeChange: handleChoroplethModeChange,
     onLayerToggle: handleLayerToggle,
     onHeatmapOptionsChange: handleHeatmapOptionsChange,
+    onStartEndSelect: handleStartEndSelect,
+    onPickModeChange: handlePickModeChange,
+    onClearStartEnd: handleClearStartEnd,
+    onSwapStartEnd: handleSwapStartEnd,
+    onEscape: handleEscape,
   });
 
   if (window.location.protocol === 'file:') {
@@ -177,6 +303,7 @@ export async function init() {
   }
 
   initMap('map');
+  setPickHandlers({ onPick: handleMapPick, onDragEnd: handlePinDragEnd });
 
   setLoading(true, 'Đang tải dữ liệu bản đồ…');
   try {
