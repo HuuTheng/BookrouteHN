@@ -12,9 +12,9 @@ export const DATA_URLS = {
   stores: 'data/bookstores.geojson',
 };
 
-// Nền bản đồ sáng CARTO Positron dùng dữ liệu OpenStreetMap (giữ nguyên attribution ODbL)
-export const OSM_TILE_URL = 'https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}.png';
-export const OSM_ATTRIBUTION = '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">OpenStreetMap</a> contributors &copy; <a href="https://carto.com/attributions" target="_blank" rel="noopener noreferrer">CARTO</a>';
+// Nền bản đồ OpenStreetMap (bắt buộc giữ dòng attribution theo giấy phép ODbL)
+export const OSM_TILE_URL = 'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
+export const OSM_ATTRIBUTION = '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">OpenStreetMap</a> contributors';
 
 // Bảng màu thương hiệu (không dùng xanh dương để khỏi lẫn Choropleth Blues)
 export const BRAND_COLORS = ['#D55E00', '#009E73', '#E69F00', '#CC79A7', '#7B3294', '#A0522D'];
