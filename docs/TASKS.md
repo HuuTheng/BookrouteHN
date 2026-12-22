@@ -178,7 +178,7 @@
 - **DoD:** `TC-UI-08` PASS; dữ liệu `[lat, lng, cường độ]`; 0 điểm không lỗi; đồng bộ bộ lọc; giảm độ mờ choropleth khi bật.
 - **Phụ thuộc:** P3-T3
 
-### [P3-T5] Danh sách sidebar + tìm kiếm tên — [ ]
+### [P3-T5] Danh sách sidebar + tìm kiếm tên — [x]
 - **Mục tiêu:** FR-F5; click mục → `flyTo` + mở popup.
 - **File tác động:** `js/uiController.js`, `js/app.js`, `assets/css/style.css`
 - **DoD:** `TC-UI-12` PASS (gõ "duong" khớp "Đường…"); debounce; rỗng hiện UI-06.

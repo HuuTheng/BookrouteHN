@@ -3,22 +3,33 @@
  * Không chạm Leaflet trực tiếp (theo docs/ARCHITECTURE.md §3–4).
  */
 
-function wireMobileDrawer() {
+function setMobileDrawerOpen(isOpen) {
   const sidebar = document.getElementById('sidebar');
   const backdrop = document.getElementById('sidebarBackdrop');
   const openBtn = document.getElementById('sidebarOpenBtn');
+  if (!sidebar || !backdrop || !openBtn) return;
+  sidebar.classList.toggle('is-open', isOpen);
+  backdrop.classList.toggle('is-open', isOpen);
+  openBtn.setAttribute('aria-expanded', String(isOpen));
+}
+
+function wireMobileDrawer() {
+  const openBtn = document.getElementById('sidebarOpenBtn');
   const closeBtn = document.getElementById('sidebarCloseBtn');
-  if (!sidebar || !backdrop || !openBtn || !closeBtn) return;
+  const backdrop = document.getElementById('sidebarBackdrop');
+  if (!openBtn || !closeBtn || !backdrop) return;
 
-  const setOpen = (isOpen) => {
-    sidebar.classList.toggle('is-open', isOpen);
-    backdrop.classList.toggle('is-open', isOpen);
-    openBtn.setAttribute('aria-expanded', String(isOpen));
-  };
+  openBtn.addEventListener('click', () => setMobileDrawerOpen(true));
+  closeBtn.addEventListener('click', () => setMobileDrawerOpen(false));
+  backdrop.addEventListener('click', () => setMobileDrawerOpen(false));
+}
 
-  openBtn.addEventListener('click', () => setOpen(true));
-  closeBtn.addEventListener('click', () => setOpen(false));
-  backdrop.addEventListener('click', () => setOpen(false));
+/**
+ * Xóa nội dung ô tìm kiếm nhà sách (gọi khi đặt lại bộ lọc).
+ */
+export function clearSearchInput() {
+  const searchInput = document.getElementById('searchStoreInput');
+  if (searchInput) searchInput.value = '';
 }
 
 /**
@@ -59,6 +70,35 @@ export function initUI(handlers = {}) {
     resetBtn.addEventListener('click', () => {
       if (typeof handlers.onResetFilters === 'function') {
         handlers.onResetFilters();
+      }
+    });
+  }
+
+  // Ô tìm kiếm tên/địa chỉ — debounce ~250 ms để không render lại mỗi phím gõ
+  const searchInput = document.getElementById('searchStoreInput');
+  if (searchInput) {
+    let searchTimer = null;
+    searchInput.addEventListener('input', () => {
+      clearTimeout(searchTimer);
+      searchTimer = setTimeout(() => {
+        if (typeof handlers.onSearchChange === 'function') {
+          handlers.onSearchChange(searchInput.value);
+        }
+      }, 250);
+    });
+  }
+
+  // Click mục nhà sách trong sidebar → flyTo + mở Popup
+  const storeListEl = document.getElementById('storeList');
+  if (storeListEl) {
+    storeListEl.addEventListener('click', (ev) => {
+      const card = ev.target?.closest?.('[data-store-id]');
+      if (!card) return;
+      if (typeof window !== 'undefined' && window.innerWidth <= 767) {
+        setMobileDrawerOpen(false);
+      }
+      if (typeof handlers.onStoreClick === 'function') {
+        handlers.onStoreClick(card.dataset.storeId);
       }
     });
   }
@@ -293,8 +333,24 @@ export function renderStoreList(stores, state = {}) {
       for (const store of items) {
         const props = store?.properties ?? {};
         const li = document.createElement('li');
-        li.className = 'banner banner--info';
-        li.textContent = `${props.name ?? 'Nhà sách (chưa rõ tên)'} — ${props.district_name ?? 'Chưa xác định'}`;
+
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'store-card';
+        btn.dataset.storeId = props.id ?? '';
+
+        const title = document.createElement('span');
+        title.className = 'store-card__name';
+        title.textContent = props.name ?? 'Nhà sách (chưa rõ tên)';
+
+        const meta = document.createElement('span');
+        meta.className = 'store-card__meta';
+        meta.textContent = props.address
+          ? `${props.district_name ?? 'Chưa xác định'} · ${props.address}`
+          : props.district_name ?? 'Chưa xác định';
+
+        btn.append(title, meta);
+        li.appendChild(btn);
         listEl.appendChild(li);
       }
     }

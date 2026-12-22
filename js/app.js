@@ -12,6 +12,7 @@ import {
   renderMarkers,
   renderHeatmap,
   setLayerVisibility,
+  focusStore,
   fitToUnit,
   resetMapView,
 } from './mapLayers.js';
@@ -21,6 +22,7 @@ import {
   renderStoreList,
   renderDataBanners,
   setChoroplethModeUI,
+  clearSearchInput,
   showMessage,
   setLoading,
 } from './uiController.js';
@@ -117,9 +119,17 @@ function handleResetFilters() {
   state.filters.unitId = null;
   state.filters.query = '';
   state.filters.brandIds = new Set(state.data.brandCatalog.map((b) => b.id));
-  const searchInput = document.getElementById('searchStoreInput');
-  if (searchInput) searchInput.value = '';
+  clearSearchInput();
   recomputeAndRender(true);
+}
+
+function handleSearchChange(query) {
+  state.filters.query = String(query ?? '');
+  recomputeAndRender(false);
+}
+
+function handleStoreClick(storeId) {
+  focusStore(storeId);
 }
 
 function handleChoroplethModeChange(mode) {
@@ -148,6 +158,8 @@ export async function init() {
     onBrandToggle: handleBrandToggle,
     onUnitSelect: handleUnitSelect,
     onResetFilters: handleResetFilters,
+    onSearchChange: handleSearchChange,
+    onStoreClick: handleStoreClick,
     onChoroplethModeChange: handleChoroplethModeChange,
     onLayerToggle: handleLayerToggle,
     onHeatmapOptionsChange: handleHeatmapOptionsChange,

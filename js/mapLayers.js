@@ -281,6 +281,7 @@ let markerLayer = null;
 let heatLayer = null;
 let legendControl = null;
 let popupActionHandler = null;
+const markerById = new Map();
 const layerVisibility = { choropleth: true, markers: true, heatmap: false };
 
 function resolveBrand(brandName, brandCatalog) {
@@ -440,6 +441,7 @@ export function renderMarkers(stores, ctx = {}) {
     markerLayer = L.layerGroup();
   }
   markerLayer.clearLayers();
+  markerById.clear();
 
   const brandCatalog = ctx.brandCatalog ?? [];
   const selectedIds = ctx.selectedIds ?? null;
@@ -482,6 +484,7 @@ export function renderMarkers(stores, ctx = {}) {
       { maxWidth: 300, className: 'br-popup' }
     );
     marker.addTo(markerLayer);
+    if (props.id) markerById.set(props.id, marker);
   }
 
   if (layerVisibility.markers) {
@@ -572,6 +575,21 @@ export function setLayerVisibility(layerName, isVisible) {
         fillOpacity: isVisible ? CHOROPLETH_OPACITY.withHeatmap : CHOROPLETH_OPACITY.default,
       });
     }
+  }
+}
+
+/**
+ * Phóng tới một nhà sách trên bản đồ và mở Popup chi tiết (nếu lớp marker đang bật).
+ * @param {string} storeId Mã nhà sách
+ */
+export function focusStore(storeId) {
+  if (!mapInstance || !storeId) return;
+  const marker = markerById.get(storeId);
+  if (!marker) return;
+  const targetZoom = Math.max(mapInstance.getZoom(), 15);
+  mapInstance.flyTo(marker.getLatLng(), targetZoom, { duration: 0.5 });
+  if (markerLayer && mapInstance.hasLayer(markerLayer)) {
+    marker.openPopup();
   }
 }
 
