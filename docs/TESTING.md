@@ -149,7 +149,13 @@ python -m http.server 8000      # hoặc VS Code → Live Server
 
 | Ngày | Phase/Task | Mã test | Kết quả | Ghi chú / liên kết lỗi |
 |---|---|---|---|---|
-| | | | | |
+| 2026-12-22 | P4-T4 | TC-ROUTE-14/15/20 | PASS | Kiểm chứng Valhalla spike (`maxLocationsPerRoute=10`, `maxMatrixPairs=100`, giữ `motorcycle`) |
+| 2026-12-22 | P4-T5 | TC-ROUTE-02/05/06/07/13/16/18 | PASS | Kiểm thử đơn vị Node.js (mock `fetch` + `turf.distance`); chia chặng & fallback nét đứt không số km giả |
+| 2026-12-22 | P4-T7 | TC-ROUTE-19 | PASS | Kiểm thử đơn vị Node.js: chia khối `2,2,1` với ưu tiên nhà sách đang mở Popup |
+| 2026-12-22 | P5-T3 | TC-DATA-05…12, 14, 15 | PASS | Chạy trên `http://localhost:8000/tests/data_check.html` (126 đơn vị, 0,461 MB, 79/79 PIP, 0 lỗi polygon) |
+| 2026-12-22 | P5-T3 | TC-DATA-13 | WARN | 23 cặp ki-ốt sát nhau khu Phố Sách 19/12 cùng tên mặc định `"Nhà sách (chưa rõ tên)"` |
+| 2026-12-22 | P5-T3 | TC-SPA-01 | PASS | `79 + 0 = 79` |
+| 2026-12-22 | P5-T3 | BUG-001 | Đã sửa | Lớp phủ loading không ẩn do `.loading-overlay` ghi đè `.is-hidden` (`75e72ba`) |
 
 **Tổng hợp theo nhóm** (cập nhật ở mỗi Gate):
 

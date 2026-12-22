@@ -246,7 +246,7 @@
 - **DoD:** mọi thông điệp đã có và đúng; dùng `role="status"/"alert"`.
 - **Phụ thuộc:** P4-T6
 
-### [P5-T2] Responsive 1366×768 & mobile — [ ]
+### [P5-T2] Responsive 1366×768 & mobile — [x]
 - **Mục tiêu:** `UI_UX_SPEC.md` §9.
 - **File tác động:** `assets/css/style.css`, `index.html`, `js/uiController.js` (drawer)
 - **DoD:** `TC-ENV-05` PASS ở 1366×768, 768, 360 px; kiểm tra trên **Chrome Android**.
@@ -258,13 +258,13 @@
 - **DoD:** mọi case **Bắt buộc** PASS; nhật ký lỗi cập nhật; mỗi lỗi đã sửa có test chặn tái diễn.
 - **Phụ thuộc:** P5-T2
 
-### [P5-T4] Hiệu năng & dọn code — [ ]
+### [P5-T4] Hiệu năng & dọn code — [x]
 - **Mục tiêu:** NFR-1; xóa code chết/log; kiểm comment tiếng Việt.
 - **File tác động:** `js/*.js`
 - **DoD:** `TC-ENV-07` đạt; checklist `RULES.md` §9 đạt cho mọi file.
 - **Phụ thuộc:** P5-T3
 
-### [P5-T5] Khả dụng (a11y) & rà soát tiếng Việt — [ ]
+### [P5-T5] Khả dụng (a11y) & rà soát tiếng Việt — [x]
 - **Mục tiêu:** `UI_UX_SPEC.md` §10.
 - **File tác động:** `index.html`, `assets/css/style.css`, `js/uiController.js`
 - **DoD:** điều khiển chính dùng được bằng bàn phím; tương phản đạt; không lỗi dấu/chính tả.
