@@ -80,7 +80,7 @@
 - **DoD:** `district_id`/`district_name`/`unit_type` đủ và duy nhất; `metadata` đầy đủ; ≤ ~2 MB (hoặc có ghi chú); không hở/chồng lấn đáng kể bằng mắt; `TC-DATA-11/12/15` PASS.
 - **Phụ thuộc:** P1-T1
 
-### [P1-T3] Thu thập nhà sách từ OpenStreetMap — [ ]
+### [P1-T3] Thu thập nhà sách từ OpenStreetMap — [x]
 - **Mục tiêu:** có dữ liệu nhà sách thật, thô, đã đối chiếu số lượng (`DATA_SCHEMA.md` §7).
 - **File tác động:** `data/DATA_SCHEMA.md` (ghi nguồn/ngày tải); file thô để **ngoài** repo hoặc theo chỉ định
 - **DoD:** chủ dự án chạy truy vấn Overpass (hoặc cung cấp file) → AI báo cáo: số điểm, tỷ lệ có tên/địa chỉ/giờ, đối tượng dạng vùng cần đổi thành điểm, các nghi vấn trùng/ngoài Hà Nội; **không bịa** trường thiếu.

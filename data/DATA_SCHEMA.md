@@ -243,3 +243,4 @@ out center tags;
 | Ngày | Thay đổi |
 |---|---|
 | `[YYYY-MM-DD]` | Khởi tạo schema (phiên bản nhà sách + 126 phường/xã) |
+| `2026-12-22` | `P1-T1`: chọn nguồn ranh giới `thanglequoc/vietnamese-provinces-database` `v5.2.0` (126 phường/xã = 51 phường + 75 xã, gốc `sapnhap.bando.com.vn`). `P1-T2`: tạo `data/hanoi_districts.geojson` (0,461 MB, 0 tự cắt). `P1-T3`: tải thô 80 đối tượng `shop=books` từ OpenStreetMap qua Overpass API (`https://overpass-api.de/api/interpreter`, ngày `2026-12-22`); **79** điểm nằm trong Hà Nội (72 node + 7 way), 1 điểm ngoài ranh giới; file thô lưu ngoài repo. |
