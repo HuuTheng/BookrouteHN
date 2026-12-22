@@ -224,7 +224,7 @@
 - **DoD:** `TC-ROUTE-10/11/12` PASS; nút Thử lại; không lỗi đỏ.
 - **Phụ thuộc:** P4-T5
 
-### [P4-T7] Khoảng cách đường bộ từ Start cho Popup — [ ]
+### [P4-T7] Khoảng cách đường bộ từ Start cho Popup — [x]
 - **Mục tiêu:** `fetchDistancesFromStart` (chia khối, chạy nền, cache, ưu tiên nhà sách đang mở popup) nối vào popup.
 - **File tác động:** `js/routing.js`, `js/mapLayers.js`, `js/app.js`
 - **DoD:** `TC-UI-14 (a)–(d)`, `TC-ROUTE-19` PASS; **không bao giờ** hiển thị số đường chim bay.

@@ -507,7 +507,13 @@ export function renderMarkers(stores, ctx = {}) {
       { maxWidth: 300, className: 'br-popup' }
     );
     marker.on('popupopen', () => {
-      if (pickMode !== 'none') marker.closePopup();
+      if (pickMode !== 'none') {
+        marker.closePopup();
+        return;
+      }
+      if (typeof ctx.onPopupOpen === 'function' && props.id) {
+        ctx.onPopupOpen(props.id);
+      }
     });
     marker.on('click', (ev) => {
       if (pickMode !== 'none' && typeof pickHandler === 'function') {

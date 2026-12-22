@@ -816,3 +816,74 @@ export async function solveRoute(params = {}) {
     warnings,
   };
 }
+
+/**
+ * Tính khoảng cách đường bộ xe máy từ điểm bắt đầu (Start) tới danh sách nhà sách
+ * theo từng khối <= maxMatrixPairs (1 × k), phục vụ hiển thị trong Popup.
+ * Chạy qua hàng đợi chung (ưu tiên thấp hơn route) và hỗ trợ onProgress để cập nhật dần.
+ * @param {{ coords: [number, number] }|[number, number]} start Điểm Start
+ * @param {object[]} stores Mảng Feature nhà sách
+ * @param {{
+ *   signal?: AbortSignal|null,
+ *   onProgress?: (chunkMap: Map<string, {km: number, minutes: number}|null>|null, err: Error|null, chunkIds: string[]) => void,
+ *   priorityStoreId?: string|null,
+ *   maxMatrixPairs?: number,
+ *   costing?: string
+ * }} [options]
+ * @returns {Promise<Map<string, {km: number, minutes: number}|null>>}
+ */
+export async function fetchDistancesFromStart(start, stores, options = {}) {
+  const startCoords = Array.isArray(start) ? start : start?.coords;
+  const results = new Map();
+  if (!isValidCoord(startCoords) || !Array.isArray(stores) || stores.length === 0) {
+    return results;
+  }
+
+  const validStores = stores.filter((s) => getStopId(s) && isValidCoord(getStopCoords(s)));
+  if (validStores.length === 0) return results;
+
+  // Đưa nhà sách đang mở Popup lên đầu để có kết quả trước
+  const ordered = options.priorityStoreId
+    ? [
+      ...validStores.filter((s) => getStopId(s) === options.priorityStoreId),
+      ...validStores.filter((s) => getStopId(s) !== options.priorityStoreId),
+    ]
+    : validStores;
+
+  const chunkSize = Math.max(1, options.maxMatrixPairs ?? ROUTER.maxMatrixPairs);
+  for (let i = 0; i < ordered.length; i += chunkSize) {
+    if (options.signal?.aborted) {
+      throw makeAbortError();
+    }
+    const chunk = ordered.slice(i, i + chunkSize);
+    const chunkIds = chunk.map((s) => getStopId(s));
+    const chunkCoords = chunk.map((s) => getStopCoords(s));
+    const hasPriority = Boolean(options.priorityStoreId && chunkIds.includes(options.priorityStoreId));
+
+    try {
+      const block = await fetchMatrixBlock([startCoords], chunkCoords, {
+        signal: options.signal ?? null,
+        priority: hasPriority ? 'normal' : 'low',
+        costing: options.costing,
+      });
+      const row = block?.[0] ?? [];
+      const chunkMap = new Map();
+      for (let j = 0; j < chunk.length; j++) {
+        const id = chunkIds[j];
+        const cell = row[j];
+        const val = cell && Number.isFinite(cell.km) && Number.isFinite(cell.minutes) ? cell : null;
+        results.set(id, val);
+        chunkMap.set(id, val);
+      }
+      options.onProgress?.(chunkMap, null, chunkIds);
+    } catch (err) {
+      if (err?.code === 'ABORTED' || options.signal?.aborted) {
+        throw makeAbortError();
+      }
+      console.warn('[BookRouteHN] Không tính được khoảng cách từ Start:', err?.message ?? err);
+      options.onProgress?.(null, err, chunkIds);
+    }
+  }
+
+  return results;
+}

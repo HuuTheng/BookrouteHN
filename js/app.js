@@ -11,14 +11,18 @@ import {
   renderChoropleth,
   renderMarkers,
   renderHeatmap,
+  refreshPopupDistance,
   setLayerVisibility,
   setPickHandlers,
   setPickMode,
   setStartEnd,
+  drawRoute,
+  clearRoute,
   focusStore,
   fitToUnit,
   resetMapView,
 } from './mapLayers.js';
+import { fetchDistancesFromStart } from './routing.js';
 import {
   initUI,
   renderFilters,
@@ -67,6 +71,7 @@ const state = {
     status: 'idle',
     result: null,
     routeNotice: null,
+    startDistances: new Map(),
   },
   ui: {
     layers: { choropleth: true, markers: true, heatmap: false },
@@ -74,6 +79,90 @@ const state = {
     heatmap: { ...HEATMAP_DEFAULT },
   },
 };
+
+const getStartKey = (start) =>
+  start?.coords ? `${start.coords[1].toFixed(5)},${start.coords[0].toFixed(5)}` : null;
+
+let startDistanceController = null;
+
+function getPopupDistance(storeId) {
+  const start = state.routing.start;
+  const startKey = getStartKey(start);
+  if (!startKey) return { status: 'none' };
+  if (start?.type === 'store' && start.id === storeId) {
+    return { status: 'ready', km: 0, minutes: 0 };
+  }
+  const cached = state.routing.startDistances.get(`${startKey}|${storeId}`);
+  if (cached) return cached;
+  return { status: 'loading' };
+}
+
+function prefetchStartDistances(priorityStoreId = null) {
+  const start = state.routing.start;
+  const startKey = getStartKey(start);
+  if (!startKey) {
+    if (startDistanceController) {
+      startDistanceController.abort();
+      startDistanceController = null;
+    }
+    return;
+  }
+
+  const missing = state.derived.visibleStores.filter((store) => {
+    const id = store?.properties?.id;
+    if (!id) return false;
+    if (start?.type === 'store' && start.id === id) return false;
+    const cached = state.routing.startDistances.get(`${startKey}|${id}`);
+    return !cached || cached.status === 'loading';
+  });
+  if (missing.length === 0) return;
+
+  if (startDistanceController) startDistanceController.abort();
+  const controller = new AbortController();
+  startDistanceController = controller;
+
+  fetchDistancesFromStart(start, missing, {
+    signal: controller.signal,
+    priorityStoreId,
+    onProgress: (chunkMap, err, chunkIds) => {
+      if (getStartKey(state.routing.start) !== startKey) return;
+      for (const id of chunkIds) {
+        const val = chunkMap ? chunkMap.get(id) : null;
+        const entry = !err && val
+          ? { status: 'ready', km: val.km, minutes: val.minutes }
+          : { status: 'error' };
+        state.routing.startDistances.set(`${startKey}|${id}`, entry);
+        refreshPopupDistance(id, entry);
+      }
+    },
+  }).catch((err) => {
+    if (err?.code !== 'ABORTED') {
+      console.warn('[BookRouteHN] Lỗi prefetch khoảng cách từ Start:', err?.message ?? err);
+    }
+  });
+}
+
+function handlePopupOpen(storeId) {
+  const startKey = getStartKey(state.routing.start);
+  if (!startKey) return;
+  const entry = getPopupDistance(storeId);
+  if (entry.status === 'loading') {
+    prefetchStartDistances(storeId);
+  }
+}
+
+function getMarkerRenderContext() {
+  return {
+    brandCatalog: state.data.brandCatalog,
+    selectedIds: state.routing.stopIds,
+    startId: state.routing.start?.type === 'store' ? state.routing.start.id : null,
+    endId: state.routing.end?.type === 'store' ? state.routing.end.id : null,
+    startKey: getStartKey(state.routing.start),
+    getDistance: getPopupDistance,
+    onPopupOpen: handlePopupOpen,
+    onAction: handlePopupAction,
+  };
+}
 
 function filterStoresByBrandAndQuery(stores, brandIds, brandCatalog, query) {
   const foldedQuery = foldVietnamese(query).trim();
@@ -133,14 +222,14 @@ function recomputeAndRender(shouldFit = false) {
     selectedUnitId,
   });
   renderHeatmap(state.derived.visibleStores, state.ui.heatmap);
-  renderMarkers(state.derived.visibleStores, {
-    brandCatalog,
-    selectedIds: state.routing.stopIds,
-    startId: state.routing.start?.type === 'store' ? state.routing.start.id : null,
-    endId: state.routing.end?.type === 'store' ? state.routing.end.id : null,
-    onAction: handlePopupAction,
-  });
+  renderMarkers(state.derived.visibleStores, getMarkerRenderContext());
   setStartEnd(state.routing.start, state.routing.end);
+  if (state.routing.result) {
+    drawRoute(state.routing.result);
+  } else {
+    clearRoute();
+  }
+  prefetchStartDistances();
   setChoroplethModeUI(mode);
   renderFilters(brandCatalog, districts.features, counts, selectedUnitId, state.filters.brandIds);
   renderStoreList(state.derived.visibleStores, state);
@@ -270,14 +359,9 @@ function handleClearRoute() {
 function updateRoutingUI() {
   setPickMode(state.routing.pickMode);
   setStartEnd(state.routing.start, state.routing.end);
-  renderMarkers(state.derived.visibleStores, {
-    brandCatalog: state.data.brandCatalog,
-    selectedIds: state.routing.stopIds,
-    startId: state.routing.start?.type === 'store' ? state.routing.start.id : null,
-    endId: state.routing.end?.type === 'store' ? state.routing.end.id : null,
-    onAction: handlePopupAction,
-  });
+  renderMarkers(state.derived.visibleStores, getMarkerRenderContext());
   renderRoutePanel(state);
+  prefetchStartDistances();
 }
 
 function handleStartEndSelect(role, value) {
